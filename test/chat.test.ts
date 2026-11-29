@@ -4,6 +4,9 @@ import { exportarConversa, type ConversaExport } from "../src/chat/exportar.js";
 import { candidatosHabilidade } from "../src/integracoes/habilidades.js";
 import { criarProvedorEscolhido } from "../src/agentes/provedores.js";
 import { RequisicaoChat } from "../src/chat/turno.js";
+import { executarAgente } from "../src/agentes/agente.js";
+import { comProvedor } from "../src/agentes/contexto.js";
+import { todasFerramentas } from "../src/ferramentas/index.js";
 
 describe("anexos (arquivos e pastas)", () => {
   it("coloca texto de código na mensagem, com cabeçalho por arquivo", () => {
@@ -90,5 +93,32 @@ describe("validação do chat", () => {
     } finally {
       if (antiga) process.env.OPENROUTER_API_KEY = antiga;
     }
+  });
+});
+
+describe("todas as ferramentas e provedor herdado", () => {
+  it("o chat enxerga as 70 ferramentas do projeto, incluindo agente e revisor", () => {
+    const nomes = todasFerramentas.map((f) => f.nome);
+    expect(nomes).toContain("agente");
+    expect(nomes).toContain("revisar_trabalho");
+    expect(new Set(nomes).size).toBe(nomes.length);
+    expect(nomes.length).toBeGreaterThanOrEqual(70);
+  });
+
+  it("sub-agente usa o provedor do contexto (escolha do usuário), não o do servidor", async () => {
+    const usados: string[] = [];
+    const fake = {
+      nome: "openrouter" as const,
+      modelo: "modelo-do-usuario",
+      async enviar() {
+        usados.push(this.modelo);
+        return { textos: ["ok"], chamadas: [] };
+      },
+    };
+    const r = await comProvedor(fake, () =>
+      executarAgente({ instrucao: "teste de contexto", ferramentas: [], maxPassos: 2 }),
+    );
+    expect(r.modelo).toBe("modelo-do-usuario");
+    expect(usados).toEqual(["modelo-do-usuario"]);
   });
 });

@@ -1,6 +1,7 @@
 import type { Ferramenta } from "../ferramentas/tipos.js";
 import { TEXTO_GUIA } from "../prompts/guia.js";
-import { escolherProvedor, type ImagemEntrada, type Provedor, type ItemResultado, type Passo } from "./provedores.js";
+import { escolherProvedor, type ImagemEntrada, type ItemResultado, type Passo, type Provedor } from "./provedores.js";
+import { provedorDoContexto } from "./contexto.js";
 
 /** Eventos emitidos durante a execução, para o chat mostrar o progresso e o preview ao vivo. */
 export type EventoAgente =
@@ -45,7 +46,8 @@ const RESUMO_MAX = 1500;
  * até o modelo responder sem pedir mais nada ou atingir `maxPassos`.
  */
 export async function executarAgente(opcoes: OpcoesAgente): Promise<ResultadoAgente> {
-  const provedor = opcoes.provedor ?? escolherProvedor();
+  // Ordem: provedor explícito > provedor do chat (contexto) > configuração do servidor.
+  const provedor = opcoes.provedor ?? provedorDoContexto() ?? escolherProvedor();
   const sistema = opcoes.sistemaExtra ? `${TEXTO_GUIA}\n\n${opcoes.sistemaExtra}` : TEXTO_GUIA;
   const porNome = new Map(opcoes.ferramentas.map((f) => [f.nome, f]));
   const historico: Passo[] = [];

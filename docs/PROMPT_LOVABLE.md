@@ -39,7 +39,7 @@ Corpo JSON:
   "provedor": "openrouter | anthropic",
   "modelo": "id do modelo (opcional)",
   "chave_api": "opcional, só para esta requisição",
-  "ferramentas_3d": true,
+  "usar_ferramentas": true,
   "integracoes": ["uuid de integração", "..."],
   "memoria": true,
   "max_passos": 12,
@@ -90,7 +90,7 @@ Leia com `fetch` + `response.body.getReader()`, junte os pedaços, separe por `\
    - nome de arquivo de pasta = caminho relativo (`webkitRelativePath`);
    - **limite de 4 MB por requisição** (limite do servidor): mostre o total enviado e avise antes de passar do limite. Ignore pastas `node_modules`, `.git`, `dist` e arquivos binários grandes, e avise quantos foram ignorados.
 6. **Exportar**: menu no cabeçalho da conversa com Markdown, TXT, JSON e HTML. Baixa pelo endpoint de exportação.
-7. **Configurações**: chave da API (opcional, com aviso de segurança), interruptor "Ferramentas 3D", interruptor "Memória do Notion" (ligado por padrão), limite de passos (1 a 25), e botão para sair (apaga o token).
+7. **Configurações**: chave da API (opcional, com aviso de segurança), interruptor "Usar todas as ferramentas do projeto (70)", interruptor "Memória do Notion" (ligado por padrão), limite de passos (1 a 25), e botão para sair (apaga o token).
 8. **Estados**: carregando, vazio, erro de rede e sem conexão com a API, com mensagens em português.
 9. **Acessibilidade**: foco visível, rótulos em todos os campos, contraste adequado no modo claro e no escuro.
 

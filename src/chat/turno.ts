@@ -1,7 +1,8 @@
 import { z } from "zod";
 import { executarAgente, type EventoAgente } from "../agentes/agente.js";
 import { criarProvedorEscolhido } from "../agentes/provedores.js";
-import { ferramentasBase } from "../ferramentas/index.js";
+import { todasFerramentas } from "../ferramentas/index.js";
+import { comProvedor } from "../agentes/contexto.js";
 import { paraAgente } from "../ferramentas/imagem.js";
 import type { Ferramenta } from "../ferramentas/tipos.js";
 import { anexarMensagens, buscarMemorias, criarPaginaConversa, notionAtivo } from "../memoria/notion.js";
@@ -33,8 +34,11 @@ export const RequisicaoChat = z.object({
   modelo: z.string().min(1).max(200).optional(),
   /** Chave da API só para esta requisição. Não é guardada nem registrada. */
   chave_api: z.string().max(500).optional(),
-  /** Liga as ferramentas de modelagem 3D (criar, renderizar, exportar, pesquisar na web...). */
-  ferramentas_3d: z.boolean().default(true),
+  /**
+   * Liga todas as ferramentas do projeto (70): modelagem 3D, 2D, pixel art, animação, VFX, áudio,
+   * interface Roblox, pesquisa na web, habilidades, referências, revisor e sub-agentes.
+   */
+  usar_ferramentas: z.boolean().default(true),
   /** Ids de integrações salvas: servidores MCP (ferramentas) e habilidades (instruções). */
   integracoes: z.array(z.string().uuid()).max(10).default([]),
   /** Usa as memórias do Notion (busca páginas antigas relevantes e salva a conversa nova). */
@@ -159,7 +163,7 @@ export async function executarTurnoChat(entrada: RequisicaoChat, emitir: Emitir)
 
     // 5. Ferramentas: 3D (opcional) + integrações externas.
     const ferramentas: Ferramenta[] = [
-      ...(entrada.ferramentas_3d ? ferramentasBase.map(paraAgente) : []),
+      ...(entrada.usar_ferramentas ? todasFerramentas.map(paraAgente) : []),
       ...ferramentasExternas,
     ];
 
@@ -181,15 +185,17 @@ export async function executarTurnoChat(entrada: RequisicaoChat, emitir: Emitir)
       }
     };
 
-    const resultado = await executarAgente({
-      instrucao,
-      ferramentas,
-      maxPassos: entrada.max_passos,
-      provedor,
-      sistemaExtra: sistemaPartes.join("\n\n"),
-      imagens: anexos.imagens,
-      aoEvento,
-    });
+    const resultado = await comProvedor(provedor, () =>
+      executarAgente({
+        instrucao,
+        ferramentas,
+        maxPassos: entrada.max_passos,
+        provedor,
+        sistemaExtra: sistemaPartes.join("\n\n"),
+        imagens: anexos.imagens,
+        aoEvento,
+      }),
+    );
 
     // 7. Persiste a resposta e atualiza o Notion.
     if (conversaId) await salvarMensagem(conversaId, "assistente", resultado.resposta, resultado.ferramentas_usadas.map((n) => ({ nome: n })));
