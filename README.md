@@ -113,6 +113,27 @@ Exemplo de configuração JSON para esses clientes:
 }
 ```
 
+## Chat com IA (front-end separado)
+
+O servidor também expõe uma API de chat para um front-end externo (ex.: Lovable). O prompt pronto para gerar esse front-end está em [`docs/PROMPT_LOVABLE.md`](docs/PROMPT_LOVABLE.md).
+
+| Endpoint | Função |
+|---|---|
+| `POST /api/chat` | Turno de conversa em streaming (SSE): texto, ferramentas com imagens para preview, resposta final |
+| `GET /api/modelos` | Provedores e modelos (OpenRouter e Anthropic) |
+| `GET/DELETE /api/conversas` | Histórico; `?id=X&formato=markdown\|txt\|json\|html` exporta |
+| `GET/POST/DELETE /api/integracoes` | Servidores MCP remotos (ferramentas) e habilidades (link de arquivo ou repositório GitHub) |
+
+Tudo exige `Authorization: Bearer <MCP_TOKEN>` (ou token OAuth). Cabeçalhos CORS são enviados conforme `ORIGENS_PERMITIDAS`.
+
+**Memória no Notion:** crie um banco no Notion, compartilhe-o com uma integração interna e defina `NOTION_TOKEN` e `NOTION_DATABASE_ID`. Cada conversa nova vira uma página; cada mensagem entra como parágrafo; ao começar um chat, páginas antigas relevantes entram no contexto.
+
+**Habilidades:** um link de repositório do GitHub é lido pelo `SKILL.md` (ou `README.md`) da raiz ou da pasta indicada; o texto entra nas instruções da IA.
+
+**Limites conhecidos:** o corpo de cada requisição é limitado a ~4,5 MB pela Vercel (anexos somam até ~4 MB); o chat usa `maxDuration` de 300 s, que exige plano da Vercel que permita essa duração; exportação em DOCX/PDF não está incluída (a exportação atual é Markdown, TXT, JSON e HTML); chaves de API enviadas pelo chat não são guardadas.
+
+**Migração:** rode `supabase/migrations/005_chat.sql` no Supabase antes de usar histórico e integrações.
+
 ## Limites e pontos de atenção
 
 - **Render no Vercel:** usa `@sparticuz/chromium` com WebGL por software. Testado localmente com Chrome real, ainda não testado na Vercel: confira os logs no primeiro uso. Se o tempo estourar, aumente `maxDuration` (plano que permitir) ou reduza `largura`/`altura`.

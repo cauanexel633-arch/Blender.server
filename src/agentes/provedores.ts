@@ -13,15 +13,28 @@ export interface Turno {
   chamadas: Chamada[];
 }
 
+/** Imagem enviada pelo usuário junto da mensagem (PNG, JPEG, WEBP ou GIF, em base64). */
+export interface ImagemEntrada {
+  mimeType: string;
+  data: string;
+}
+
 export interface Provedor {
   nome: "openrouter" | "anthropic";
   modelo: string;
-  enviar(sistema: string, ferramentas: Ferramenta[], instrucao: string, historico: Passo[]): Promise<Turno>;
+  enviar(
+    sistema: string,
+    ferramentas: Ferramenta[],
+    instrucao: string,
+    historico: Passo[],
+    imagens?: ImagemEntrada[],
+  ): Promise<Turno>;
 }
 
 const TIMEOUT_MS = 55_000;
 
 function esquemaDe(f: Ferramenta): Record<string, unknown> {
+  if (f.esquemaJson) return f.esquemaJson;
   const { $schema, ...esquema } = z.toJSONSchema(z.object(f.schema)) as Record<string, unknown>;
   void $schema;
   return esquema;
@@ -43,8 +56,7 @@ async function postarJson(url: string, cabecalhos: Record<string, string>, corpo
 
 /**
  * OpenRouter usa a API no formato OpenAI. O modelo padrão é o Gemma 4 gratuito, com ferramentas e imagens.
- * `openrouter/free` escolhe um modelo
- * gratuito disponível por requisição; o nome real aparece em `model` na resposta.
+ * `openrouter/free` escolhe um modelo gratuito disponível por requisição; o nome real aparece em `model` na resposta.
  */
 export const MODELO_PADRAO_OPENROUTER = "google/gemma-4-26b-a4b-it:free";
 /** Modelos reserva, tentados pelo OpenRouter quando o principal falha (ex.: limite de uso gratuito). */
@@ -61,17 +73,25 @@ export function criarOpenRouter(chaveBruta: string, modelo = process.env.OPENROU
   if (!chave) throw new Error("OPENROUTER_API_KEY está vazia no servidor. Cole a chave do OpenRouter no campo, sem espaços.");
   const cabecalhos = {
     authorization: `Bearer ${chave}`,
-    "http-referer": "https://bender-3d-mcp.vercel.app",
+    "http-referer": process.env.PUBLIC_URL ?? "https://bender-3d-mcp.vercel.app",
     "x-title": "bender-3d-mcp",
   };
 
   return {
     nome: "openrouter",
     modelo,
-    async enviar(sistema, ferramentas, instrucao, historico) {
+    async enviar(sistema, ferramentas, instrucao, historico, imagens = []) {
       const mensagens: Record<string, unknown>[] = [
         { role: "system", content: sistema },
-        { role: "user", content: instrucao },
+        {
+          role: "user",
+          content: imagens.length
+            ? [
+                { type: "text", text: instrucao },
+                ...imagens.map((i) => ({ type: "image_url", image_url: { url: `data:${i.mimeType};base64,${i.data}` } })),
+              ]
+            : instrucao,
+        },
       ];
       for (const passo of historico) {
         if (passo.tipo === "assistente") {
@@ -89,7 +109,7 @@ export function criarOpenRouter(chaveBruta: string, modelo = process.env.OPENROU
               : {}),
           });
         } else {
-          const imagens: Record<string, unknown>[] = [];
+          const imagensResultado: Record<string, unknown>[] = [];
           for (const item of passo.itens) {
             const textos = item.conteudo
               .map((c) => (c.type === "text" ? c.text : c.type === "resource" ? `[arquivo ${c.resource.uri}]` : "[imagem anexada abaixo]"))
@@ -97,12 +117,12 @@ export function criarOpenRouter(chaveBruta: string, modelo = process.env.OPENROU
             mensagens.push({ role: "tool", tool_call_id: item.id, content: item.erro ? `Erro: ${textos}` : textos });
             for (const c of item.conteudo) {
               if (c.type === "image") {
-                imagens.push({ type: "image_url", image_url: { url: `data:${c.mimeType};base64,${c.data}` } });
+                imagensResultado.push({ type: "image_url", image_url: { url: `data:${c.mimeType};base64,${c.data}` } });
               }
             }
           }
-          if (imagens.length) {
-            mensagens.push({ role: "user", content: [{ type: "text", text: "Imagem(ns) do resultado:" }, ...imagens] });
+          if (imagensResultado.length) {
+            mensagens.push({ role: "user", content: [{ type: "text", text: "Imagem(ns) do resultado:" }, ...imagensResultado] });
           }
         }
       }
@@ -112,10 +132,14 @@ export function criarOpenRouter(chaveBruta: string, modelo = process.env.OPENROU
         models: [modelo, ...MODELOS_RESERVA_OPENROUTER.filter((m) => m !== modelo)],
         max_tokens: 4096,
         messages: mensagens,
-        tools: ferramentas.map((f) => ({
-          type: "function",
-          function: { name: f.nome, description: f.descricao, parameters: esquemaDe(f) },
-        })),
+        ...(ferramentas.length
+          ? {
+              tools: ferramentas.map((f) => ({
+                type: "function",
+                function: { name: f.nome, description: f.descricao, parameters: esquemaDe(f) },
+              })),
+            }
+          : {}),
       };
       const dados = await postarJson("https://openrouter.ai/api/v1/chat/completions", cabecalhos, corpo, "OpenRouter").catch(async (erro: Error) => {
         // Limite de uso (429): espera um pouco e tenta de novo, até duas vezes.
@@ -150,14 +174,55 @@ export function criarOpenRouter(chaveBruta: string, modelo = process.env.OPENROU
   };
 }
 
+/** Lista os modelos do OpenRouter (endpoint público). Cache de 10 minutos. */
+let cacheOpenRouter: { em: number; modelos: ModeloInfo[] } | undefined;
+export interface ModeloInfo {
+  id: string;
+  nome: string;
+  contexto: number | null;
+  ferramentas: boolean;
+  imagens: boolean;
+  gratis: boolean;
+}
+export async function listarModelosOpenRouter(): Promise<ModeloInfo[]> {
+  if (cacheOpenRouter && Date.now() - cacheOpenRouter.em < 10 * 60_000) return cacheOpenRouter.modelos;
+  const resposta = await fetch("https://openrouter.ai/api/v1/models", { signal: AbortSignal.timeout(15_000) });
+  if (!resposta.ok) throw new Error(`OpenRouter respondeu HTTP ${resposta.status} ao listar modelos`);
+  const dados = (await resposta.json()) as { data?: any[] };
+  const modelos: ModeloInfo[] = (dados.data ?? []).map((m) => ({
+    id: String(m.id),
+    nome: String(m.name ?? m.id),
+    contexto: typeof m.context_length === "number" ? m.context_length : null,
+    ferramentas: Array.isArray(m.supported_parameters) && m.supported_parameters.includes("tools"),
+    imagens: Array.isArray(m.architecture?.input_modalities) && m.architecture.input_modalities.includes("image"),
+    gratis: String(m.pricing?.prompt ?? "") === "0" && String(m.pricing?.completion ?? "") === "0",
+  }));
+  cacheOpenRouter = { em: Date.now(), modelos };
+  return modelos;
+}
+
 /* ------------------------------ Anthropic ------------------------------- */
 
+export const MODELOS_ANTHROPIC = ["claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"] as const;
+
 export function criarAnthropic(chave: string, modelo = process.env.AGENT_MODEL ?? "claude-sonnet-5-5"): Provedor {
+  const chaveLimpa = normalizarChave(chave);
+  if (!chaveLimpa) throw new Error("Chave da Anthropic vazia.");
   return {
     nome: "anthropic",
     modelo,
-    async enviar(sistema, ferramentas, instrucao, historico) {
-      const mensagens: { role: "user" | "assistant"; content: unknown }[] = [{ role: "user", content: instrucao }];
+    async enviar(sistema, ferramentas, instrucao, historico, imagens = []) {
+      const mensagens: { role: "user" | "assistant"; content: unknown }[] = [
+        {
+          role: "user",
+          content: imagens.length
+            ? [
+                ...imagens.map((i) => ({ type: "image", source: { type: "base64", media_type: i.mimeType, data: i.data } })),
+                { type: "text", text: instrucao },
+              ]
+            : instrucao,
+        },
+      ];
       for (const passo of historico) {
         if (passo.tipo === "assistente") {
           mensagens.push({
@@ -186,12 +251,14 @@ export function criarAnthropic(chave: string, modelo = process.env.AGENT_MODEL ?
 
       const dados = await postarJson(
         "https://api.anthropic.com/v1/messages",
-        { "x-api-key": chave, "anthropic-version": "2023-06-01" },
+        { "x-api-key": chaveLimpa, "anthropic-version": "2023-06-01" },
         {
           model: modelo,
           max_tokens: 4096,
           system: sistema,
-          tools: ferramentas.map((f) => ({ name: f.nome, description: f.descricao, input_schema: esquemaDe(f) })),
+          ...(ferramentas.length
+            ? { tools: ferramentas.map((f) => ({ name: f.nome, description: f.descricao, input_schema: esquemaDe(f) })) }
+            : {}),
           messages: mensagens,
         },
         "API da Anthropic",
@@ -209,7 +276,7 @@ export function criarAnthropic(chave: string, modelo = process.env.AGENT_MODEL ?
 }
 
 /**
- * Escolhe o provedor: AGENT_PROVIDER força um; senão usa OpenRouter se houver chave,
+ * Escolhe o provedor com a configuração do servidor: AGENT_PROVIDER força um; senão usa OpenRouter se houver chave,
  * caindo para Anthropic.
  */
 export function escolherProvedor(): Provedor {
@@ -226,4 +293,19 @@ export function escolherProvedor(): Provedor {
   }
   if (chaveAn) return criarAnthropic(chaveAn);
   throw new Error("Agente indisponível: defina OPENROUTER_API_KEY (recomendado) ou ANTHROPIC_API_KEY");
+}
+
+/**
+ * Provedor escolhido pelo usuário no chat. A chave pode vir na requisição (só vale para ela, não é guardada);
+ * sem ela, usa a do servidor. O modelo é opcional: sem ele, usa o padrão do provedor.
+ */
+export function criarProvedorEscolhido(opcao: { provedor: "openrouter" | "anthropic"; modelo?: string; chave?: string }): Provedor {
+  if (opcao.provedor === "anthropic") {
+    const chave = opcao.chave ?? process.env.ANTHROPIC_API_KEY;
+    if (!chave) throw new Error("Informe a chave da Anthropic no campo da API, ou defina ANTHROPIC_API_KEY no servidor.");
+    return criarAnthropic(chave, opcao.modelo ?? process.env.AGENT_MODEL ?? "claude-sonnet-5-5");
+  }
+  const chave = opcao.chave ?? process.env.OPENROUTER_API_KEY;
+  if (!chave) throw new Error("Informe a chave do OpenRouter no campo da API, ou defina OPENROUTER_API_KEY no servidor.");
+  return criarOpenRouter(chave, opcao.modelo ?? process.env.OPENROUTER_MODEL ?? MODELO_PADRAO_OPENROUTER);
 }

@@ -8,6 +8,20 @@
     },
     "api/health.ts": {
       "maxDuration": 10
+    },
+    "api/chat.ts": {
+      "maxDuration": 300,
+      "memory": 2048,
+      "includeFiles": "node_modules/{@sparticuz/chromium/bin,three/build,three/examples/jsm}/**"
+    },
+    "api/conversas.ts": {
+      "maxDuration": 30
+    },
+    "api/integracoes.ts": {
+      "maxDuration": 30
+    },
+    "api/modelos.ts": {
+      "maxDuration": 30
     }
   },
   "rewrites": [

@@ -13,6 +13,11 @@ export interface Ferramenta {
   schema: z.ZodRawShape;
   destrutiva?: boolean;
   somenteLeitura?: boolean;
+  /**
+   * Esquema JSON pronto, usado por ferramentas externas (servidores MCP de integrações),
+   * que não têm um schema zod local. Quando presente, substitui o schema zod na lista enviada ao modelo.
+   */
+  esquemaJson?: Record<string, unknown>;
   /** Recebe argumentos brutos; a validação com zod acontece aqui dentro. */
   executar: (argumentosBrutos: unknown) => Promise<Conteudo[]>;
 }

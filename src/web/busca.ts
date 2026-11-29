@@ -36,7 +36,7 @@ function ipPrivado(ip: string): boolean {
 }
 
 /** Bloqueia URLs que apontem para redes internas (proteção contra SSRF). */
-async function validarUrlPublica(entrada: string): Promise<URL> {
+export async function validarUrlPublica(entrada: string): Promise<URL> {
   const url = new URL(entrada);
   if (url.protocol !== "http:" && url.protocol !== "https:") {
     throw new Error("Apenas URLs http(s) são permitidas");
