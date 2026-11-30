@@ -35,7 +35,7 @@ const CONFIG_AREA: Record<
     argsRender: (id) => ({ desenho_id: id, formato: "imagem" }),
     argsBase: { largura: 800, altura: 600 },
     modelar: ["adicionar_forma", "adicionar_imagem", "adicionar_pixelart", "editar_elemento", "mover_camada", "obter_desenho"],
-    cores: ["editar_elemento", "obter_desenho"],
+    cores: ["adicionar_pixelart", "adicionar_forma", "editar_elemento", "mover_camada", "obter_desenho"],
     texturas: ["adicionar_pixelart", "adicionar_imagem", "obter_desenho"],
   },
   interface: {
@@ -262,6 +262,7 @@ async function rodarAgenteDeEtapa(deps: DepsEquipe, job: JobEquipe, etapa: "mode
     `SUGESTÕES E COMO CRIAR:\n${resumoSugestoes(job)}\n` +
     (job.feedback ? `\nCORREÇÕES DA AVALIAÇÃO ANTERIOR (faça-as):\n${job.feedback}\n` : "") +
     `\nREGRAS: faça as criações direto, com as ferramentas de criação. Não repita consultas (obter, inspecionar): no máximo uma. ` +
+    (job.area === "2d" ? `Desenhe de fato com adicionar_pixelart ou adicionar_forma: responder só com texto não cria nada. ` : "") +
     `Use no máximo 8 chamadas de ferramenta. Ao terminar, responda "pronto" e uma frase do que fez.`;
   let r = await deps.agente({ instrucao, ferramentas: ferramentasDaLista(deps, nomes), maxPassos: 8 });
   // Resposta vazia sem nenhuma ferramenta: o modelo falhou em silêncio; tenta de novo uma vez.
