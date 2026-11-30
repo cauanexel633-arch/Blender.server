@@ -3,6 +3,8 @@ import { executarAgente } from "../agentes/agente.js";
 import { escolherProvedor } from "../agentes/provedores.js";
 import { obterLojaEquipes } from "../equipe/loja.js";
 import { iniciarEquipe, passoEquipe, pesquisarParaSugestao, type DepsEquipe } from "../equipe/fluxo.js";
+import { diagnosticarAgentes } from "../equipe/diagnostico.js";
+import { comOrcamento } from "../agentes/orcamento.js";
 import { definir, texto, type Ferramenta } from "./tipos.js";
 
 /** Equipe de criação: interpretação, sugestões, modelagem, cores, texturas e 3 avaliadores. */
@@ -25,7 +27,7 @@ export function criarFerramentasEquipe(ferramentas: () => Ferramenta[]): Ferrame
         pedido: z.string().min(5).max(2000).describe("O que criar, com o máximo de detalhes do usuário"),
         area: z.enum(["3d", "2d", "interface"]).describe("Área do trabalho"),
       },
-      executar: async ({ pedido, area }) => texto(await iniciarEquipe(deps(), pedido, area)),
+      executar: async ({ pedido, area }) => texto(await comOrcamento(50_000, () => iniciarEquipe(deps(), pedido, area))),
     }),
 
     definir({
@@ -36,7 +38,17 @@ export function criarFerramentasEquipe(ferramentas: () => Ferramenta[]): Ferrame
       schema: {
         job_id: z.string().min(3).max(60).describe("job_id devolvido por iniciar_equipe"),
       },
-      executar: async ({ job_id }) => texto(await passoEquipe(deps(), job_id)),
+      executar: async ({ job_id }) => texto(await comOrcamento(50_000, () => passoEquipe(deps(), job_id))),
+    }),
+
+    definir({
+      nome: "testar_agentes",
+      titulo: "Testar agentes de IA",
+      descricao:
+        "Faz um teste real com o modelo configurado no servidor: uma resposta de texto e uma chamada de ferramenta. Devolve provedor, modelo, latência e erro exato, se houver. Use antes de iniciar_equipe para confirmar que os agentes funcionam.",
+      somenteLeitura: true,
+      schema: {},
+      executar: async () => texto(await diagnosticarAgentes(escolherProvedor)),
     }),
   ];
 }

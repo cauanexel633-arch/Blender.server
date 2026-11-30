@@ -101,6 +101,7 @@ VISUALIZADOR AO VIVO
 - Em agente_criador_interface o link vem só no resultado final, porque o agente roda até terminar. Para acompanhar durante a criação, use criar_interface_de_modelo ou criar_interface e depois abrir_visualizador.
 
 EQUIPE DE CRIAÇÃO (use em pedidos de criação 3D, 2D ou interface)
+- Se a equipe falhar ou for a primeira vez no dia, chame testar_agentes: ele mostra o erro exato do modelo.
 - Comece com iniciar_equipe (pedido com o máximo de detalhes do usuário e a área). Ela interpreta o pedido e devolve um job_id.
 - Depois chame equipe_passo com o job_id repetidamente, até o status ser aprovado ou encerrado_sem_aprovacao. Cada chamada roda uma etapa: 5 sugestões com como criar e links de bibliotecas, modelagem, cores, texturas, três avaliações de 0 a 10 e a decisão.
 - Média acima de 7 aprova. Abaixo disso, o objeto é refeito do zero com as correções, até 3 tentativas.

@@ -133,3 +133,25 @@ describe("fluxo da equipe", () => {
     expect(fim2.desenho_id).toBeTruthy();
   });
 });
+
+describe("resposta sem JSON válido", () => {
+  it("repete a interpretação com instrução mais firme", async () => {
+    let chamadas = 0;
+    const provedor: Provedor = {
+      nome: "nvidia",
+      modelo: "m",
+      async enviar(sistema) {
+        if (sistema.includes("interpreta")) {
+          chamadas++;
+          return { textos: [chamadas === 1 ? "claro, aqui vai o briefing" : '{"objetivo": "cadeira"}'], chamadas: [] };
+        }
+        return { textos: ["[]"], chamadas: [] };
+      },
+    };
+    const deps: DepsEquipe = { provedor: () => provedor, agente: agenteFalso, ferramentas: () => ferramentasBase, loja: new LojaMemoriaEquipes() };
+    const inicio = await iniciarEquipe(deps, "uma cadeira simples de madeira", "3d");
+    expect(chamadas).toBe(2);
+    const job: any = await deps.loja.obter((inicio as any).job_id);
+    expect(job.briefing).toEqual({ objetivo: "cadeira" });
+  });
+});

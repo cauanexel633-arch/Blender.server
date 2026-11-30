@@ -150,21 +150,33 @@ async function textoDoProvedor(provedor: Provedor, sistema: string, instrucao: s
   return turno.textos.join("\n");
 }
 
+/** Pede JSON ao modelo; se a resposta não tiver JSON válido, repete uma vez com instrução mais firme. */
+async function pedirJson(provedor: Provedor, sistema: string, instrucao: string, historico: Passo[] = []): Promise<unknown> {
+  const texto = await textoDoProvedor(provedor, sistema, instrucao, historico);
+  const json = extrairJson(texto);
+  if (json !== null) return json;
+  const texto2 = await textoDoProvedor(
+    provedor,
+    sistema,
+    `${instrucao}\n\nSUA RESPOSTA ANTERIOR NÃO TINHA JSON VÁLIDO. Responda somente com o JSON pedido, sem nenhum texto fora dele.`,
+    historico,
+  );
+  return extrairJson(texto2);
+}
+
 /** Interpreta o pedido em um briefing estruturado. Chamado ao iniciar o job. */
 export async function interpretar(deps: DepsEquipe, pedido: string, area: Area): Promise<Record<string, unknown>> {
-  const texto = await textoDoProvedor(deps.provedor(), SISTEMA_INTERPRETACAO, `Área: ${area}\nPedido: ${pedido}`);
-  const json = extrairJson(texto);
+  const json = await pedirJson(deps.provedor(), SISTEMA_INTERPRETACAO, `Área: ${area}\nPedido: ${pedido}`);
   return json && typeof json === "object" && !Array.isArray(json) ? (json as Record<string, unknown>) : { objetivo: pedido };
 }
 
 /** Sugere 5 referências, com links das bibliotecas quando a busca funciona. */
 async function sugerir(deps: DepsEquipe, job: JobEquipe): Promise<Sugestao[]> {
-  const texto = await textoDoProvedor(
+  const json = await pedirJson(
     deps.provedor(),
     SISTEMA_SUGESTOES,
     `Área: ${job.area}\nPedido: ${job.pedido}\nBriefing: ${JSON.stringify(job.briefing)}`,
   );
-  const json = extrairJson(texto);
   const lista = Array.isArray(json) ? json.slice(0, 5) : [];
   const sugestoes: Sugestao[] = lista.map((s: any) => ({
     titulo: String(s?.titulo ?? "sugestão"),
@@ -243,8 +255,7 @@ async function avaliar(deps: DepsEquipe, job: JobEquipe, avaliador: number): Pro
     { tipo: "resultados", itens: [{ id: "render", nome: config.render, conteudo: imagem as Conteudo[], erro: false }] },
   ];
   const instrucao = `${LENTES[avaliador - 1]}\n\nPEDIDO: ${job.pedido}\nBRIEFING: ${JSON.stringify(job.briefing)}\nVeja a imagem anexada e responda com o JSON.`;
-  const texto = await textoDoProvedor(deps.provedor(), SISTEMA_AVALIADOR, instrucao, historico);
-  const json = extrairJson(texto) as any;
+  const json = (await pedirJson(deps.provedor(), SISTEMA_AVALIADOR, instrucao, historico)) as any;
   const nota = typeof json?.nota === "number" ? Math.min(10, Math.max(0, json.nota)) : 0;
   return {
     tentativa: job.tentativa,

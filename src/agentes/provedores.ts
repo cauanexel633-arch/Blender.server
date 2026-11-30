@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Conteudo, Ferramenta } from "../ferramentas/tipos.js";
+import { tempoRestanteMs } from "./orcamento.js";
 
 /** Histórico neutro do agente: independente do formato de cada provedor. */
 export type Chamada = { id: string; nome: string; argumentos: unknown };
@@ -28,13 +29,24 @@ function esquemaDe(f: Ferramenta): Record<string, unknown> {
   return esquema;
 }
 
+export const ERRO_SEM_TEMPO = "tempo da chamada esgotado; chame equipe_passo de novo para continuar";
+
 async function postarJson(url: string, cabecalhos: Record<string, string>, corpo: unknown, rotulo: string): Promise<any> {
-  const resposta = await fetch(url, {
-    method: "POST",
-    headers: { "content-type": "application/json", ...cabecalhos },
-    body: JSON.stringify(corpo),
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-  });
+  const restante = tempoRestanteMs();
+  if (restante !== null && restante < 3_000) throw new Error(`${rotulo}: ${ERRO_SEM_TEMPO}`);
+  const limite = restante === null ? TIMEOUT_MS : Math.min(TIMEOUT_MS, restante);
+  let resposta: Response;
+  try {
+    resposta = await fetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...cabecalhos },
+      body: JSON.stringify(corpo),
+      signal: AbortSignal.timeout(limite),
+    });
+  } catch (erro) {
+    if ((erro as Error).name === "TimeoutError") throw new Error(`${rotulo}: ${ERRO_SEM_TEMPO}`);
+    throw erro;
+  }
   const texto = await resposta.text();
   if (!resposta.ok) throw new Error(`${rotulo} respondeu HTTP ${resposta.status}: ${texto.slice(0, 500)}`);
   return JSON.parse(texto);
@@ -277,8 +289,30 @@ export function escolherProvedor(): Provedor {
     if (!chaveNv) throw new Error("AGENT_PROVIDER=nvidia exige NVIDIA_API_KEY");
     return criarNvidia(chaveNv);
   }
-  if (chaveNv) return criarNvidia(chaveNv);
-  if (chaveOr) return criarOpenRouter(chaveOr);
-  if (chaveAn) return criarAnthropic(chaveAn);
-  throw new Error("Agente indisponível: defina NVIDIA_API_KEY (recomendado), OPENROUTER_API_KEY ou ANTHROPIC_API_KEY");
+  const lista: Provedor[] = [];
+  if (chaveNv) lista.push(criarNvidia(chaveNv));
+  if (chaveOr) lista.push(criarOpenRouter(chaveOr));
+  if (chaveAn) lista.push(criarAnthropic(chaveAn));
+  if (lista.length === 0) {
+    throw new Error("Agente indisponível: defina NVIDIA_API_KEY (recomendado), OPENROUTER_API_KEY ou ANTHROPIC_API_KEY");
+  }
+  return comReserva(lista[0], lista[1] ?? null);
+}
+
+/** Se o principal falhar (erro da API, modelo sem ferramentas etc.), tenta o reserva uma vez. Falta de tempo não troca de provedor. */
+export function comReserva(principal: Provedor, reserva: Provedor | null): Provedor {
+  if (!reserva) return principal;
+  return {
+    nome: principal.nome,
+    modelo: principal.modelo,
+    async enviar(sistema, ferramentas, instrucao, historico) {
+      try {
+        return await principal.enviar(sistema, ferramentas, instrucao, historico);
+      } catch (erro) {
+        const msg = (erro as Error).message ?? "";
+        if (msg.includes(ERRO_SEM_TEMPO)) throw erro;
+        return reserva.enviar(sistema, ferramentas, instrucao, historico);
+      }
+    },
+  };
 }
