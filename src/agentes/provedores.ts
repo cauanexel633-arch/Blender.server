@@ -15,7 +15,7 @@ export interface Turno {
 }
 
 export interface Provedor {
-  nome: "nvidia" | "openrouter" | "anthropic";
+  nome: "nvidia" | "groq" | "gemini" | "openrouter" | "anthropic";
   modelo: string;
   enviar(sistema: string, ferramentas: Ferramenta[], instrucao: string, historico: Passo[]): Promise<Turno>;
 }
@@ -144,6 +144,44 @@ function interpretarOpenAI(dados: any, rotulo: string): Turno {
   });
   return { textos, chamadas };
 }
+
+/* ----------------- Provedores OpenAI-compatíveis (reserva) ----------------- */
+
+export interface ConfigCompativel {
+  nome: "groq" | "gemini";
+  url: string;
+  chave: string;
+  modelo: string;
+  /** Só envia imagens quando o modelo tem visão; senão a imagem vira aviso de texto. */
+  aceitaImagens: boolean;
+}
+
+export function criarCompativel(config: ConfigCompativel): Provedor {
+  const chave = normalizarChave(config.chave);
+  if (!chave) throw new Error(`${config.nome.toUpperCase()}_API_KEY está vazia no servidor.`);
+  const cabecalhos = { authorization: `Bearer ${chave}`, accept: "application/json" };
+  return {
+    nome: config.nome,
+    modelo: config.modelo,
+    async enviar(sistema, ferramentas, instrucao, historico) {
+      const corpo = {
+        model: config.modelo,
+        max_tokens: 4096,
+        messages: mensagensOpenAI(sistema, instrucao, historico, config.aceitaImagens),
+        tools: ferramentasOpenAI(ferramentas),
+      };
+      const dados = await postarComEspera(config.url, cabecalhos, corpo, config.nome);
+      return interpretarOpenAI(dados, config.nome);
+    },
+  };
+}
+
+/** Groq (API OpenAI-compatível). Modelo configurável por GROQ_MODEL. Base verificada na documentação. */
+export const MODELO_PADRAO_GROQ = "llama-3.3-70b-versatile";
+export const URL_GROQ = "https://api.groq.com/openai/v1/chat/completions";
+/** Gemini (API OpenAI-compatível). Modelo configurável por GEMINI_MODEL. Base verificada na documentação. */
+export const MODELO_PADRAO_GEMINI = "gemini-2.5-flash";
+export const URL_GEMINI = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
 
 /* ------------------------------ NVIDIA ------------------------------ */
 
@@ -290,33 +328,52 @@ export function escolherProvedor(): Provedor {
     return criarNvidia(chaveNv);
   }
   const lista: Provedor[] = [];
-  if (chaveNv) lista.push(criarNvidia(chaveNv));
-  if (chaveOr) lista.push(criarOpenRouter(chaveOr));
+  if (chaveNv) {
+    lista.push(criarNvidia(chaveNv));
+    lista.push(criarNvidia(chaveNv, process.env.NVIDIA_RESERVA_MODEL ?? MODELO_RESERVA_NVIDIA));
+  }
+  if (process.env.GROQ_API_KEY) {
+    lista.push(criarCompativel({ nome: "groq", url: URL_GROQ, chave: process.env.GROQ_API_KEY, modelo: process.env.GROQ_MODEL ?? MODELO_PADRAO_GROQ, aceitaImagens: false }));
+  }
+  if (process.env.GEMINI_API_KEY) {
+    lista.push(criarCompativel({ nome: "gemini", url: URL_GEMINI, chave: process.env.GEMINI_API_KEY, modelo: process.env.GEMINI_MODEL ?? MODELO_PADRAO_GEMINI, aceitaImagens: true }));
+  }
+  if (chaveOr) {
+    lista.push(criarOpenRouter(chaveOr));
+    lista.push(criarOpenRouter(chaveOr, "openrouter/free"));
+  }
   if (chaveAn) lista.push(criarAnthropic(chaveAn));
   if (lista.length === 0) {
-    throw new Error("Agente indisponível: defina NVIDIA_API_KEY (recomendado), OPENROUTER_API_KEY ou ANTHROPIC_API_KEY");
+    throw new Error("Agente indisponível: defina NVIDIA_API_KEY (recomendado), GROQ_API_KEY, GEMINI_API_KEY, OPENROUTER_API_KEY ou ANTHROPIC_API_KEY");
   }
-  return comReserva(lista[0], lista[1] ?? null);
+  return comReserva(lista[0], lista.slice(1));
 }
 
-/** Se o principal falhar (erro da API, modelo sem ferramentas etc.), tenta o reserva uma vez. Falta de tempo não troca de provedor. */
-export function comReserva(principal: Provedor, reserva: Provedor | null): Provedor {
-  if (!reserva) return principal;
+/** Modelo de texto da NVIDIA usado quando o principal falha (não recebe imagens). */
+export const MODELO_RESERVA_NVIDIA = "meta/llama-3.3-70b-instruct";
+
+/**
+ * Cadeia de reserva: se um provedor falhar (erro da API, modelo sem ferramentas, limite diário),
+ * tenta o próximo. Falta de tempo interrompe a cadeia. Se todos falharem, mostra o erro de cada um.
+ */
+export function comReserva(principal: Provedor, reservas: Provedor | Provedor[] | null): Provedor {
+  const cadeia = [principal, ...(Array.isArray(reservas) ? reservas : reservas ? [reservas] : [])];
+  if (cadeia.length === 1) return principal;
   return {
     nome: principal.nome,
     modelo: principal.modelo,
     async enviar(sistema, ferramentas, instrucao, historico) {
-      try {
-        return await principal.enviar(sistema, ferramentas, instrucao, historico);
-      } catch (erro) {
-        const msg = (erro as Error).message ?? "";
-        if (msg.includes(ERRO_SEM_TEMPO)) throw erro;
+      const erros: string[] = [];
+      for (const provedor of cadeia) {
         try {
-          return await reserva.enviar(sistema, ferramentas, instrucao, historico);
-        } catch (erroReserva) {
-          throw new Error(`${principal.nome}: ${msg.slice(0, 300)} | reserva ${reserva.nome}: ${(erroReserva as Error).message.slice(0, 300)}`);
+          return await provedor.enviar(sistema, ferramentas, instrucao, historico);
+        } catch (erro) {
+          const msg = (erro as Error).message ?? String(erro);
+          if (msg.includes(ERRO_SEM_TEMPO)) throw erro;
+          erros.push(`${provedor.nome}/${provedor.modelo}: ${msg.slice(0, 250)}`);
         }
       }
+      throw new Error(erros.join(" | "));
     },
   };
 }

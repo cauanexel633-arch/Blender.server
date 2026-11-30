@@ -132,3 +132,20 @@ describe("dimensões pelo briefing", () => {
     await expect(comReserva(principal, reserva).enviar("s", [], "i", [])).rejects.toThrow(/NVIDIA HTTP 500.*OpenRouter HTTP 429/);
   });
 });
+
+describe("cadeia de reserva", () => {
+  it("passa por vários reservas até um funcionar", async () => {
+    const { comReserva } = await import("../src/agentes/provedores.js");
+    const falha = (nome: string) => provedorDe(async () => { throw new Error(`${nome} fora`); }, nome);
+    const ok = provedorDe(async () => ({ textos: ["terceiro"], chamadas: [] }), "anthropic");
+    const p = comReserva(falha("nvidia"), [falha("nvidia"), falha("openrouter"), ok]);
+    expect((await p.enviar("s", [], "i", [])).textos).toEqual(["terceiro"]);
+  });
+
+  it("quando todos falham, mostra o erro de cada um", async () => {
+    const { comReserva } = await import("../src/agentes/provedores.js");
+    const falha = (nome: string) => provedorDe(async () => { throw new Error(`${nome} fora`); }, nome);
+    const p = comReserva(falha("nvidia"), [falha("openrouter"), falha("anthropic")]);
+    await expect(p.enviar("s", [], "i", [])).rejects.toThrow(/nvidia.*openrouter.*anthropic/s);
+  });
+});

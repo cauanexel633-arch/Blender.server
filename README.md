@@ -83,6 +83,7 @@ Sem `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY`, as cenas ficam só na memória
    - `MCP_TOKEN`: obrigatório. Gere com `openssl rand -hex 32`.
    - `NVIDIA_API_KEY` (recomendado): para a ferramenta `agente` e `agente_criador_interface`, com o modelo `nvidia/nemotron-3.5-super-vl-120b-a12b` (visão: recebe as imagens dos renders; troque com `NVIDIA_MODEL`). Modelos sem `vl` no nome recebem as imagens como aviso de texto.
    - `OPENROUTER_API_KEY` (alternativa): modelo gratuito `google/gemma-4-26b-a4b-it:free` (padrão, troque com `OPENROUTER_MODEL`).
+   - Reservas gratuitas, usadas em ordem quando o provedor anterior falha: `GROQ_API_KEY` (modelo `GROQ_MODEL`, padrão `llama-3.3-70b-versatile`, sem imagens) e `GEMINI_API_KEY` (modelo `GEMINI_MODEL`, padrão `gemini-2.5-flash`, com imagens). A base de cada API foi verificada na documentação; os IDs de modelo padrão ainda precisam de confirmação com o `testar_agentes`.
    - `ANTHROPIC_API_KEY` (alternativa paga) e `AGENT_PROVIDER` (`nvidia`, `openrouter` ou `anthropic`, opcional; sem ele a ordem é NVIDIA, OpenRouter, Anthropic).
    - A busca web é gratuita e não precisa de chave: usa o DuckDuckGo e, como alternativa, a Wikipédia.
    - `PUBLIC_URL`: endereço público do projeto, por exemplo `https://SEU-PROJETO.vercel.app`. Usado nos metadados OAuth. Sem ele, o servidor usa o host da requisição.
