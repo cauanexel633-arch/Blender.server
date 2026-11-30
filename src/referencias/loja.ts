@@ -1,10 +1,9 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
+import { lerDadosDocumento, obterFirestore, salvarDocumento } from "../armazenamento/firebase.js";
 
 export const TIPOS_REFERENCIA = ["3d", "2d", "pixelart", "interface"] as const;
 export type TipoReferencia = (typeof TIPOS_REFERENCIA)[number];
 
-/** Uma referência guarda um trabalho aprovado (cena, desenho ou interface) como ponto de partida. */
 export const Referencia = z.object({
   id: z.string(),
   tipo: z.enum(TIPOS_REFERENCIA),
@@ -26,79 +25,57 @@ export interface LojaReferencias {
   salvar(referencia: Referencia): Promise<void>;
   apagar(id: string): Promise<boolean>;
 }
-
 export class LojaMemoriaReferencias implements LojaReferencias {
   readonly persistente = false;
   private readonly itens = new Map<string, Referencia>();
-
-  async listar(): Promise<Referencia[]> {
-    return [...this.itens.values()].map((r) => structuredClone(r));
-  }
+  async listar(): Promise<Referencia[]> { return [...this.itens.values()].map((r) => structuredClone(r)); }
   async obter(id: string): Promise<Referencia | null> {
     const r = this.itens.get(id);
     return r ? structuredClone(r) : null;
   }
-  async salvar(referencia: Referencia): Promise<void> {
-    this.itens.set(referencia.id, structuredClone(referencia));
-  }
-  async apagar(id: string): Promise<boolean> {
-    return this.itens.delete(id);
-  }
+  async salvar(referencia: Referencia): Promise<void> { this.itens.set(referencia.id, structuredClone(referencia)); }
+  async apagar(id: string): Promise<boolean> { return this.itens.delete(id); }
 }
-
-const TABELA = "referencias";
-
-/** Referências em Postgres (tabela `referencias`, RLS ligado sem políticas públicas). */
-class LojaSupabaseReferencias implements LojaReferencias {
+class LojaFirebaseReferencias implements LojaReferencias {
   readonly persistente = true;
-  constructor(private readonly db: SupabaseClient) {}
-
+  constructor(private readonly db: NonNullable<ReturnType<typeof obterFirestore>>) {}
   async listar(): Promise<Referencia[]> {
-    const { data, error } = await this.db.from(TABELA).select("dados").order("atualizada_em", { ascending: false });
-    if (error) throw new Error(`Supabase: ${error.message}`);
-    return (data ?? []).map((linha) => Referencia.parse(linha.dados));
+    const snapshot = await this.db.collection("referencias").orderBy("atualizada_em", "desc").get();
+    const itens = await Promise.all(snapshot.docs.map(async (doc) => {
+      const dados = await lerDadosDocumento<unknown>(doc);
+      return dados ? Referencia.parse(dados) : null;
+    }));
+    return itens.filter((item): item is Referencia => item !== null);
   }
-
   async obter(id: string): Promise<Referencia | null> {
-    const { data, error } = await this.db.from(TABELA).select("dados").eq("id", id).maybeSingle();
-    if (error) throw new Error(`Supabase: ${error.message}`);
-    return data ? Referencia.parse(data.dados) : null;
+    const snapshot = await this.db.collection("referencias").doc(id).get();
+    const dados = await lerDadosDocumento<unknown>(snapshot);
+    return dados ? Referencia.parse(dados) : null;
   }
-
   async salvar(referencia: Referencia): Promise<void> {
-    const { error } = await this.db.from(TABELA).upsert({
-      id: referencia.id,
-      tipo: referencia.tipo,
-      nome: referencia.nome,
-      descricao: referencia.descricao,
-      dados: referencia,
-      criada_em: referencia.criada_em,
-      atualizada_em: referencia.atualizada_em,
-    });
-    if (error) throw new Error(`Supabase: ${error.message}`);
+    await salvarDocumento("referencias", referencia.id, {
+      tipo: referencia.tipo, nome: referencia.nome, descricao: referencia.descricao,
+      criada_em: referencia.criada_em, atualizada_em: referencia.atualizada_em,
+    }, referencia);
   }
-
   async apagar(id: string): Promise<boolean> {
-    const { data, error } = await this.db.from(TABELA).delete().eq("id", id).select("id");
-    if (error) throw new Error(`Supabase: ${error.message}`);
-    return (data ?? []).length > 0;
+    const ref = this.db.collection("referencias").doc(id);
+    const snapshot = await ref.get();
+    if (!snapshot.exists) return false;
+    const caminho = snapshot.get("dados_storage_path") as string | undefined;
+    await ref.delete();
+    if (caminho) {
+      const { obterBucket } = await import("../armazenamento/firebase.js");
+      await obterBucket()?.file(caminho).delete({ ignoreNotFound: true }).catch(() => undefined);
+    }
+    return true;
   }
 }
-
 let instancia: LojaReferencias | undefined;
-
 export function obterLojaReferencias(): LojaReferencias {
   if (instancia) return instancia;
-  const url = process.env.SUPABASE_URL;
-  const chave = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  instancia =
-    url && chave
-      ? new LojaSupabaseReferencias(createClient(url, chave, { auth: { persistSession: false, autoRefreshToken: false } }))
-      : new LojaMemoriaReferencias();
+  const db = obterFirestore();
+  instancia = db ? new LojaFirebaseReferencias(db) : new LojaMemoriaReferencias();
   return instancia;
 }
-
-/** Permite trocar a loja (usado nos testes). */
-export function definirLojaReferencias(loja: LojaReferencias | undefined): void {
-  instancia = loja;
-}
+export function definirLojaReferencias(loja: LojaReferencias | undefined): void { instancia = loja; }

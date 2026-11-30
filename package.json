@@ -4,18 +4,18 @@
   "private": true,
   "description": "Servidor MCP remoto (Vercel) para criar, editar, texturizar, renderizar e exportar modelos 3D, com busca na web e agente.",
   "type": "module",
-  "engines": {
-    "node": ">=20"
-  },
+  "engines": { "node": ">=22" },
   "scripts": {
     "build": "tsc --noEmit",
     "test": "vitest run",
-    "dev": "npx vercel dev"
+    "dev": "npx vercel dev",
+    "migrate:firebase:preview": "node scripts/migrate-supabase-to-firebase.mjs",
+    "migrate:firebase": "node scripts/migrate-supabase-to-firebase.mjs --apply"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
     "@sparticuz/chromium": "153.0.0",
-    "@supabase/supabase-js": "^2.119.0",
+    "firebase-admin": "14.5.1",
     "puppeteer-core": "24.15.0",
     "three": "0.187.0",
     "three-bvh-csg": "0.0.18",

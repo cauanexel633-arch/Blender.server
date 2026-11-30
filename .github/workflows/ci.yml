@@ -8,18 +8,32 @@ on:
     branches:
       - main
 permissions:
-  contents: read
+  contents: write
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
+      - name: Update npm lockfile for declared dependencies
+        run: npm install --package-lock-only --ignore-scripts
+      - name: Commit refreshed lockfile
+        if: github.event_name == 'push' && github.actor != 'github-actions[bot]'
+        run: |
+          if ! git diff --quiet -- package-lock.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add package-lock.json
+            git commit -m "Atualiza lockfile para Firebase Admin SDK"
+            git push
+          fi
       - name: Install dependencies
         run: npm ci
       - name: TypeScript build

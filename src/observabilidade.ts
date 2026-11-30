@@ -1,10 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { obterFirestore } from "./armazenamento/firebase.js";
 
-const TABELA = "mcp_tool_events";
+const COLECAO = "mcp_tool_events";
 const LIMITE_MEMORIA = 500;
 const INSTANCE_ID = randomUUID();
-const TIMEOUT_SUPABASE_MS = 1800;
 
 export type StatusAtividadeMcp = "running" | "succeeded" | "failed";
 
@@ -25,35 +24,12 @@ interface ResultadoAtividades {
   compartilhada: boolean;
 }
 
-let cliente: SupabaseClient | null | undefined;
-let avisoSupabaseEmitido = false;
-let supabaseIndisponivel = false;
+let firebaseIndisponivel = false;
+let avisoFirebaseEmitido = false;
 const atividadesLocais = new Map<string, AtividadeMcp>();
-
-function obterCliente(): SupabaseClient | null {
-  if (supabaseIndisponivel) return null;
-  if (cliente !== undefined) return cliente;
-
-  const url = process.env.SUPABASE_URL;
-  const chave = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (url && chave) {
-    try {
-      cliente = createClient(url, chave, { auth: { persistSession: false, autoRefreshToken: false } });
-    } catch {
-      // Configuração inválida também deve cair em memória, sem impedir ferramentas MCP.
-      cliente = null;
-      avisarFalhaSupabase();
-    }
-  } else {
-    cliente = null;
-  }
-
-  return cliente;
-}
 
 function guardarLocal(atividade: AtividadeMcp): void {
   atividadesLocais.set(atividade.id, atividade);
-
   while (atividadesLocais.size > LIMITE_MEMORIA) {
     const idMaisAntigo = atividadesLocais.keys().next().value;
     if (!idMaisAntigo) break;
@@ -61,18 +37,15 @@ function guardarLocal(atividade: AtividadeMcp): void {
   }
 }
 
-function avisarFalhaSupabase(): void {
-  if (avisoSupabaseEmitido) return;
-  avisoSupabaseEmitido = true;
-  supabaseIndisponivel = true;
+function avisarFalhaFirebase(): void {
+  if (avisoFirebaseEmitido) return;
+  avisoFirebaseEmitido = true;
+  firebaseIndisponivel = true;
   // Nunca registrar argumentos, resultados ou mensagens de erro das ferramentas.
-  console.warn("[observabilidade-mcp] Persistência compartilhada indisponível; usando memória local.");
+  console.warn("[observabilidade-mcp] Firebase indisponível; usando memória local.");
 }
 
-/**
- * Registra o início antes da execução da ferramenta para que outras instâncias
- * possam visualizar uma operação ainda em andamento.
- */
+/** Registra o início antes da execução da ferramenta para outras instâncias visualizarem. */
 export async function iniciarAtividadeMcp(toolName: string, toolTitle: string): Promise<string> {
   const id = randomUUID();
   const atividade: AtividadeMcp = {
@@ -86,89 +59,71 @@ export async function iniciarAtividadeMcp(toolName: string, toolTitle: string): 
     duration_ms: null,
     instance_id: INSTANCE_ID,
   };
-
   guardarLocal(atividade);
 
-  const db = obterCliente();
-  if (db) {
+  if (!firebaseIndisponivel) {
     try {
-      const { error } = await db
-        .from(TABELA)
-        .insert(atividade)
-        .abortSignal(AbortSignal.timeout(TIMEOUT_SUPABASE_MS));
-      if (error) avisarFalhaSupabase();
+      const db = obterFirestore();
+      if (db) await db.collection(COLECAO).doc(id).set(atividade);
     } catch {
-      avisarFalhaSupabase();
+      avisarFalhaFirebase();
     }
   }
-
   return id;
 }
 
-/** Finaliza o evento sem armazenar o conteúdo do erro ou o retorno da ferramenta. */
+/** Finaliza o evento sem armazenar conteúdo do erro ou retorno da ferramenta. */
 export async function finalizarAtividadeMcp(
   id: string,
   status: Exclude<StatusAtividadeMcp, "running">,
 ): Promise<void> {
   const anterior = atividadesLocais.get(id);
-  const finalizadoEm = new Date().toISOString();
-  const duracao = anterior
-    ? Math.max(0, Date.parse(finalizadoEm) - Date.parse(anterior.started_at))
+  const finishedAt = new Date().toISOString();
+  const duration = anterior
+    ? Math.max(0, Date.parse(finishedAt) - Date.parse(anterior.started_at))
     : null;
 
   if (anterior) {
-    guardarLocal({
-      ...anterior,
-      status,
-      finished_at: finalizadoEm,
-      duration_ms: duracao,
-    });
+    guardarLocal({ ...anterior, status, finished_at: finishedAt, duration_ms: duration });
   }
 
-  const db = obterCliente();
-  if (db) {
+  if (!firebaseIndisponivel) {
     try {
-      const { error } = await db
-        .from(TABELA)
-        .update({ status, finished_at: finalizadoEm, duration_ms: duracao })
-        .eq("id", id)
-        .abortSignal(AbortSignal.timeout(TIMEOUT_SUPABASE_MS));
-      if (error) avisarFalhaSupabase();
+      const db = obterFirestore();
+      if (db) await db.collection(COLECAO).doc(id).update({
+        status,
+        finished_at: finishedAt,
+        duration_ms: duration,
+      });
     } catch {
-      avisarFalhaSupabase();
+      avisarFalhaFirebase();
     }
   }
 }
 
-/**
- * Lista atividade recente. Supabase fornece visão compartilhada entre instâncias;
- * sem Supabase ou sem a migração, devolve apenas os eventos desta instância.
- */
+/** Firestore fornece visão compartilhada entre instâncias; sem configuração, usa memória local. */
 export async function listarAtividadesMcp(limite = 50): Promise<ResultadoAtividades> {
   const seguro = Math.min(100, Math.max(1, Math.floor(limite)));
-  const db = obterCliente();
-
-  if (db) {
+  if (!firebaseIndisponivel) {
     try {
-      const { data, error } = await db
-        .from(TABELA)
-        .select("id,tool_name,tool_title,source,status,started_at,finished_at,duration_ms,instance_id")
-        .order("started_at", { ascending: false })
-        .limit(seguro)
-        .abortSignal(AbortSignal.timeout(TIMEOUT_SUPABASE_MS));
-
-      if (!error && data) {
-        return { atividades: data as AtividadeMcp[], compartilhada: true };
+      const db = obterFirestore();
+      if (db) {
+        const resultado = await db.collection(COLECAO)
+          .orderBy("started_at", "desc")
+          .limit(seguro)
+          .get();
+        return {
+          atividades: resultado.docs.map((doc) => doc.data() as AtividadeMcp),
+          compartilhada: true,
+        };
       }
-      avisarFalhaSupabase();
     } catch {
-      avisarFalhaSupabase();
+      avisarFalhaFirebase();
     }
   }
 
   const atividades = [...atividadesLocais.values()]
     .sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at))
     .slice(0, seguro);
-
   return { atividades, compartilhada: false };
 }
