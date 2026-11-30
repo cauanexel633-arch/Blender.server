@@ -33,9 +33,17 @@ function obterCliente(): SupabaseClient | null {
 
   const url = process.env.SUPABASE_URL;
   const chave = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  cliente = url && chave
-    ? createClient(url, chave, { auth: { persistSession: false, autoRefreshToken: false } })
-    : null;
+  if (url && chave) {
+    try {
+      cliente = createClient(url, chave, { auth: { persistSession: false, autoRefreshToken: false } });
+    } catch {
+      // Configuração inválida também deve cair em memória, sem impedir ferramentas MCP.
+      cliente = null;
+      avisarFalhaSupabase();
+    }
+  } else {
+    cliente = null;
+  }
 
   return cliente;
 }
