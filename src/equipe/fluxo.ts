@@ -200,12 +200,23 @@ async function sugerir(deps: DepsEquipe, job: JobEquipe): Promise<Sugestao[]> {
   return sugestoes;
 }
 
+/** Pedidos de proporção quadrada (1:1) criam a tela quadrada; o padrão é 800x600. */
+export function dimensoesDoJob(job: JobEquipe, padrao: Record<string, unknown>): Record<string, unknown> {
+  if (!("largura" in padrao)) return {};
+  const texto = `${job.pedido} ${JSON.stringify(job.briefing)}`.toLowerCase();
+  return /quadrad|1:1|square/.test(texto) ? { largura: 800, altura: 800 } : {};
+}
+
 /** Cria o objeto base da área (nova cena, desenho ou interface). */
 async function criarBase(deps: DepsEquipe, job: JobEquipe): Promise<string> {
   const config = CONFIG_AREA[job.area];
   const ferramenta = deps.ferramentas().find((f) => f.nome === config.base);
   if (!ferramenta) throw new Error(`ferramenta ${config.base} indisponível`);
-  const conteudo = await ferramenta.executar({ nome: `${job.pedido.slice(0, 60)} (${job.tentativa}ª tentativa)`, ...config.argsBase });
+  const conteudo = await ferramenta.executar({
+    nome: `${job.pedido.slice(0, 60)} (${job.tentativa}ª tentativa)`,
+    ...config.argsBase,
+    ...dimensoesDoJob(job, config.argsBase),
+  });
   const bloco = conteudo.find((c) => c.type === "text");
   const dados = bloco && bloco.type === "text" ? JSON.parse(bloco.text) : {};
   const id = dados[config.chaveId];

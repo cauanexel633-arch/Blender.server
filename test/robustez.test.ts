@@ -111,3 +111,24 @@ describe("concorrência", () => {
     await primeira;
   });
 });
+
+describe("dimensões pelo briefing", () => {
+  it("pedido quadrado cria tela 800x800; padrão é 800x600", async () => {
+    const { dimensoesDoJob } = await import("../src/equipe/fluxo.js");
+    const base: any = { pedido: "logo quadrado", briefing: {} };
+    expect(dimensoesDoJob(base, { largura: 800, altura: 600 })).toEqual({ largura: 800, altura: 800 });
+    expect(dimensoesDoJob({ pedido: "banner", briefing: {} } as any, { largura: 800, altura: 600 })).toEqual({});
+    expect(dimensoesDoJob({ pedido: "quadrado", briefing: {} } as any, {})).toEqual({});
+  });
+
+  it("falha do principal e do reserva aparecem juntas", async () => {
+    const { comReserva } = await import("../src/agentes/provedores.js");
+    const principal = provedorDe(async () => {
+      throw new Error("NVIDIA HTTP 500");
+    });
+    const reserva = provedorDe(async () => {
+      throw new Error("OpenRouter HTTP 429");
+    }, "openrouter");
+    await expect(comReserva(principal, reserva).enviar("s", [], "i", [])).rejects.toThrow(/NVIDIA HTTP 500.*OpenRouter HTTP 429/);
+  });
+});

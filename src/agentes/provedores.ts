@@ -311,7 +311,11 @@ export function comReserva(principal: Provedor, reserva: Provedor | null): Prove
       } catch (erro) {
         const msg = (erro as Error).message ?? "";
         if (msg.includes(ERRO_SEM_TEMPO)) throw erro;
-        return reserva.enviar(sistema, ferramentas, instrucao, historico);
+        try {
+          return await reserva.enviar(sistema, ferramentas, instrucao, historico);
+        } catch (erroReserva) {
+          throw new Error(`${principal.nome}: ${msg.slice(0, 300)} | reserva ${reserva.nome}: ${(erroReserva as Error).message.slice(0, 300)}`);
+        }
       }
     },
   };
