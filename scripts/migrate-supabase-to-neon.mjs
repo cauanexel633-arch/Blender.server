@@ -53,7 +53,7 @@ async function migrateTable(table) {
         await db.unsafe(
           "INSERT INTO " + table + " (id,dados,criada_em,atualizada_em) VALUES ($1,$2::jsonb,$3,$4) " +
           "ON CONFLICT(id) DO UPDATE SET dados=EXCLUDED.dados,criada_em=EXCLUDED.criada_em,atualizada_em=EXCLUDED.atualizada_em",
-          [String(row.id), JSON.stringify(row), row.criada_em ?? null, row.atualizada_em ?? null],
+          [String(row.id), JSON.stringify(row.dados ?? row), row.criada_em ?? null, row.atualizada_em ?? null],
         );
       }
     }
