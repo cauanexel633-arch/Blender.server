@@ -23,6 +23,7 @@ Servidor **MCP remoto** para modelagem 3D, hospedado na **Vercel**. Não depende
 | Interface | `criar_interface`, `adicionar_elemento_ui` (Frame, TextLabel, TextButton, TextBox, ImageLabel, ImageButton, ScrollingFrame e modificadores UI*), `editar_elemento_ui`, `mover_elemento_ui`, `duplicar_elemento_ui`, `apagar_elemento_ui`, `listar_propriedades_ui`, `gerar_preview_interface` (obrigatório antes de exportar), `exportar_interface` (Luau ou JSON), `revisar_interface` (contraste, botões pequenos, texto cortado, sobreposições), `agente_interface` (agente de IA com papel design, organização ou qualidade), `criar_interface_de_modelo` (menu_principal, hud_jogo, dialogo, inventario), `agente_criador_interface` (cria a tela inteira a partir de uma descrição, vendo o preview em imagem) |
 | Referências | `salvar_referencia`, `listar_referencias`, `obter_referencia`, `aplicar_referencia`, `apagar_referencia`: biblioteca de trabalhos aprovados (3D, 2D, pixel art e interface) guardada no Supabase, reutilizável pelo token |
 | Revisão | `revisar_trabalho`: revisor independente (não vê o raciocínio de quem criou) confere o resultado com o pedido original e a checklist da área; devolve aprovado, nota e problemas por gravidade |
+| Visualizador | `abrir_visualizador`: link ao vivo de uma cena 3D (three.js), desenho 2D ou interface (iframe sem scripts), atualizado a cada 2 s; assinado com MCP_TOKEN e válido por 2 horas. As criações (`criar_cena`, `criar_desenho`, `criar_interface`, `criar_interface_de_modelo`, `agente_criador_interface`) já devolvem `visualizador_url` |
 | Habilidades | `consultar_habilidades`: guia profissional por área (modelagem, impressão 3D, animação, 2D, pixel art, VFX, interface, áudio) com fluxo, medidas e checklist |
 | Agente | `agente` (sub-agente que escolhe as ferramentas sozinho; usa OpenRouter com modelo gratuito por padrão, ou Anthropic) |
 
@@ -52,6 +53,7 @@ Cliente de IA ──HTTPS / Bearer──► /mcp (Vercel Function, stateless)
 
 - `api/mcp.ts`: endpoint MCP (Streamable HTTP, modo stateless). Exposto como `/mcp`.
 - `api/health.ts`: diagnóstico público, sem segredos. Exposto como `/health`.
+- `api/viewer.ts`: visualizador ao vivo (página, estado em JSON e GLB). Exposto como `/viewer`, acesso só com o link assinado.
 - `src/geometria/`: formas, CSG, GLB/STL/OBJ e texturas PNG (sem canvas).
 - `src/render/`: renderização em Chromium. O three.js vem do `node_modules`, não de CDN.
 - `src/ferramentas/`: cada ferramenta com validação zod. A mesma lista serve o cliente MCP e o agente.

@@ -8,6 +8,10 @@
     },
     "api/health.ts": {
       "maxDuration": 10
+    },
+    "api/viewer.ts": {
+      "maxDuration": 30,
+      "memory": 1024
     }
   },
   "rewrites": [
@@ -18,6 +22,10 @@
     {
       "source": "/health",
       "destination": "/api/health"
+    },
+    {
+      "source": "/viewer",
+      "destination": "/api/viewer"
     },
     {
       "source": "/.well-known/oauth-protected-resource",

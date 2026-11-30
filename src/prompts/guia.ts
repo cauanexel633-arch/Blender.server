@@ -94,6 +94,12 @@ REVISÃO INDEPENDENTE
 - Corrija todo problema bloqueante e importante, e revise de novo até aprovado. Problemas menores podem ficar, com aviso ao usuário.
 - Não diga ao usuário que o trabalho está pronto antes de aprovação.
 
+VISUALIZADOR AO VIVO
+- Ao criar uma cena, desenho ou interface, a resposta já traz visualizador_url. Entregue esse link ao usuário logo no início, para ele acompanhar o trabalho.
+- O link se atualiza sozinho a cada alteração feita pelas ferramentas (3D com o modelo atual, 2D e interface com o preview atual). Não precisa de nova chamada para ver mudanças.
+- Use abrir_visualizador (tipo cena, desenho ou interface, e o id) para gerar um link novo quando o antigo expirar (vale 2 horas).
+- Em agente_criador_interface o link vem só no resultado final, porque o agente roda até terminar. Para acompanhar durante a criação, use criar_interface_de_modelo ou criar_interface e depois abrir_visualizador.
+
 HABILIDADES POR ÁREA
 - Antes de criar, chame consultar_habilidades com a área (modelagem3d, impressao3d, animacao3d, desenho2d, pixelart, vfx, interface ou audio). Ele traz medidas, fluxo e checklist profissionais. Siga o guia da área.
 

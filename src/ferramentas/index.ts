@@ -20,6 +20,7 @@ import { ferramentasInterface } from "./interface.js";
 import { ferramentasInterfaceAgentes } from "./interface_agentes.js";
 import { ferramentasInterfaceCriador } from "./interface_criador.js";
 import { ferramentasVfx3d } from "./vfx3d.js";
+import { comVisualizador, ferramentasVisualizador } from "./visualizador.js";
 
 /** Ferramentas diretas, usadas pelo cliente MCP e também pelo agente interno. */
 export const ferramentasBase: Ferramenta[] = [
@@ -40,7 +41,8 @@ export const ferramentasBase: Ferramenta[] = [
   ...ferramentasPesquisa,
   ...ferramentasHabilidades,
   ...ferramentasReferencias,
-];
+  ...ferramentasVisualizador,
+].map(comVisualizador);
 
 const agente = definir({
   nome: "agente",
