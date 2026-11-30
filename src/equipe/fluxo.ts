@@ -270,7 +270,7 @@ async function rodarAgenteDeEtapa(deps: DepsEquipe, job: JobEquipe, etapa: "mode
   // O modelo costuma parar após uma consulta, com resposta vazia e sem criar nada.
   // Nesse caso, pede de novo com uma instrução curta e direta (se ainda houver tempo).
   const restante = tempoRestanteMs();
-  if (!criou(r) && (restante === null || restante > 25_000)) {
+  if (!criou(r) && (restante === null || restante > 10_000)) {
     const curta =
       `Continue no objeto "${job.objeto_id}" (${config.chaveId}). NÃO faça consultas. ` +
       `Crie agora com as ferramentas de criação: ${nomes.filter((n) => !/^(obter|inspecionar|listar)_/.test(n)).join(", ")}. ` +
