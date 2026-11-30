@@ -29,9 +29,9 @@ jobs:
         run: |
           if ! git diff --quiet -- package-lock.json; then
             git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git config user.email "41898282+users.noreply.github.com"
             git add package-lock.json
-            git commit -m "Atualiza lockfile para Firebase Admin SDK"
+            git commit -m "Atualiza lockfile para Neon"
             git push
           fi
       - name: Install dependencies
