@@ -88,7 +88,7 @@ export interface JobEquipe {
 
 export interface DepsEquipe {
   provedor: () => Provedor;
-  agente: (opcoes: { instrucao: string; ferramentas: Ferramenta[]; maxPassos: number }) => Promise<{ resposta: string }>;
+  agente: (opcoes: { instrucao: string; ferramentas: Ferramenta[]; maxPassos: number }) => Promise<{ resposta: string; ferramentas_usadas?: string[]; limite_atingido?: boolean }>;
   ferramentas: () => Ferramenta[];
   loja: LojaEquipes;
   pesquisar?: (sugestao: Sugestao) => Promise<ItemBiblioteca[]>;
@@ -239,9 +239,12 @@ async function rodarAgenteDeEtapa(deps: DepsEquipe, job: JobEquipe, etapa: "mode
     `PEDIDO: ${job.pedido}\nBRIEFING: ${JSON.stringify(job.briefing)}\n\n` +
     `SUGESTÕES E COMO CRIAR:\n${resumoSugestoes(job)}\n` +
     (job.feedback ? `\nCORREÇÕES DA AVALIAÇÃO ANTERIOR (faça-as):\n${job.feedback}\n` : "") +
-    `\nAo terminar, responda em uma frase o que fez.`;
+    `\nREGRAS: faça as criações direto, com as ferramentas de criação. Não repita consultas (obter, inspecionar): no máximo uma. ` +
+    `Use no máximo 8 chamadas de ferramenta. Ao terminar, responda "pronto" e uma frase do que fez.`;
   const r = await deps.agente({ instrucao, ferramentas: ferramentasDaLista(deps, nomes), maxPassos: 8 });
-  return r.resposta.slice(0, 500);
+  const usadas = (r.ferramentas_usadas ?? []).join(", ") || "nenhuma";
+  const resumo = r.resposta.slice(0, 300);
+  return `${resumo}${r.limite_atingido ? " [limite de passos]" : ""} [ferramentas: ${usadas}]`;
 }
 
 /** Renderiza o estado atual e pede a nota de um avaliador independente. */
