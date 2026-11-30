@@ -261,14 +261,22 @@ async function rodarAgenteDeEtapa(deps: DepsEquipe, job: JobEquipe, etapa: "mode
     `PEDIDO: ${job.pedido}\nBRIEFING: ${JSON.stringify(job.briefing)}\n\n` +
     `SUGESTÕES E COMO CRIAR:\n${resumoSugestoes(job)}\n` +
     (job.feedback ? `\nCORREÇÕES DA AVALIAÇÃO ANTERIOR (faça-as):\n${job.feedback}\n` : "") +
-    `\nREGRAS: faça as criações direto, com as ferramentas de criação. Não repita consultas (obter, inspecionar): no máximo uma. ` +
+    `\nREGRAS: faça as criações direto, com as ferramentas de criação. Comece criando; não faça consultas antes de criar (obter, inspecionar), e depois no máximo uma. ` +
     (job.area === "2d" ? `Desenhe de fato com adicionar_pixelart ou adicionar_forma: responder só com texto não cria nada. ` : "") +
     `Use no máximo 8 chamadas de ferramenta. Ao terminar, responda "pronto" e uma frase do que fez.`;
+  const criou = (r: { ferramentas_usadas?: string[] }) =>
+    (r.ferramentas_usadas ?? []).some((n) => !/^(obter|inspecionar|listar)_/.test(n));
   let r = await deps.agente({ instrucao, ferramentas: ferramentasDaLista(deps, nomes), maxPassos: 8 });
-  // Resposta vazia sem nenhuma ferramenta: o modelo falhou em silêncio; tenta de novo uma vez.
+  // O modelo costuma parar após uma consulta, com resposta vazia e sem criar nada.
+  // Nesse caso, pede de novo com uma instrução curta e direta (se ainda houver tempo).
   const restante = tempoRestanteMs();
-  if (!r.resposta.trim() && (r.ferramentas_usadas ?? []).length === 0 && (restante === null || restante > 25_000)) {
-    r = await deps.agente({ instrucao, ferramentas: ferramentasDaLista(deps, nomes), maxPassos: 8 });
+  if (!criou(r) && (restante === null || restante > 25_000)) {
+    const curta =
+      `Continue no objeto "${job.objeto_id}" (${config.chaveId}). NÃO faça consultas. ` +
+      `Crie agora com as ferramentas de criação: ${nomes.filter((n) => !/^(obter|inspecionar|listar)_/.test(n)).join(", ")}. ` +
+      `${etapa === "modelar" || etapa === "cores" || etapa === "texturas" ? `Objetivo: ${job.pedido}. ` : ""}` +
+      `Ao terminar, responda "pronto" e uma frase.`;
+    r = await deps.agente({ instrucao: curta, ferramentas: ferramentasDaLista(deps, nomes), maxPassos: 8 });
   }
   const usadas = (r.ferramentas_usadas ?? []).join(", ") || "nenhuma";
   const resumo = r.resposta.slice(0, 300);
