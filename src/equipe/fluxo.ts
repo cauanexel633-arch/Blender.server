@@ -4,6 +4,7 @@ import { paraAgente } from "../ferramentas/imagem.js";
 import type { Passo, Provedor } from "../agentes/provedores.js";
 import { urlVisualizador, type TipoVisualizacao } from "../visualizador/token.js";
 import type { LojaEquipes } from "./loja.js";
+import { tempoRestanteMs } from "../agentes/orcamento.js";
 import { buscarIcones, buscarPolyHaven, type ItemBiblioteca } from "../biblioteca/buscar.js";
 
 export type Area = "3d" | "2d" | "interface";
@@ -264,7 +265,8 @@ async function rodarAgenteDeEtapa(deps: DepsEquipe, job: JobEquipe, etapa: "mode
     `Use no máximo 8 chamadas de ferramenta. Ao terminar, responda "pronto" e uma frase do que fez.`;
   let r = await deps.agente({ instrucao, ferramentas: ferramentasDaLista(deps, nomes), maxPassos: 8 });
   // Resposta vazia sem nenhuma ferramenta: o modelo falhou em silêncio; tenta de novo uma vez.
-  if (!r.resposta.trim() && (r.ferramentas_usadas ?? []).length === 0) {
+  const restante = tempoRestanteMs();
+  if (!r.resposta.trim() && (r.ferramentas_usadas ?? []).length === 0 && (restante === null || restante > 25_000)) {
     r = await deps.agente({ instrucao, ferramentas: ferramentasDaLista(deps, nomes), maxPassos: 8 });
   }
   const usadas = (r.ferramentas_usadas ?? []).join(", ") || "nenhuma";
