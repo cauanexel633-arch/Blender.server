@@ -237,7 +237,7 @@ describe("provedor NVIDIA", () => {
     process.env.OPENROUTER_API_KEY = "or";
     const p = escolherProvedor();
     expect(p.nome).toBe("nvidia");
-    expect(p.modelo).toBe("meta/llama-3.3-70b-instruct");
+    expect(p.modelo).toBe("nvidia/nemotron-3.5-super-vl-120b-a12b");
   });
 
   it("NVIDIA_MODEL troca o modelo", () => {
@@ -261,7 +261,7 @@ describe("provedor NVIDIA", () => {
     const resultado = await executarAgente({ instrucao: "faça algo simples", ferramentas: [], maxPassos: 2 });
     expect(resultado.resposta).toBe("pronto");
     expect(chamadas[0].url).toBe("https://integrate.api.nvidia.com/v1/chat/completions");
-    expect(chamadas[0].corpo.model).toBe("meta/llama-3.3-70b-instruct");
+    expect(chamadas[0].corpo.model).toBe("nvidia/nemotron-3.5-super-vl-120b-a12b");
     expect(chamadas[0].corpo.models).toBeUndefined();
     expect(chamadas[0].cabecalhos.authorization).toBe("Bearer nv-chave");
   });

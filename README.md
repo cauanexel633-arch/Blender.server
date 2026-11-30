@@ -79,7 +79,7 @@ Sem `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY`, as cenas ficam só na memória
 3. **Defina as variáveis de ambiente** (Settings → Environment Variables):
    - `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY`: armazenamento das cenas. A chave service_role é secreta: nunca a coloque no cliente MCP nem no código.
    - `MCP_TOKEN`: obrigatório. Gere com `openssl rand -hex 32`.
-   - `NVIDIA_API_KEY` (recomendado): para a ferramenta `agente` e `agente_criador_interface`, com o modelo gratuito `meta/llama-3.3-70b-instruct` (troque com `NVIDIA_MODEL`). Não recebe imagens: as imagens dos renders viram aviso de texto.
+   - `NVIDIA_API_KEY` (recomendado): para a ferramenta `agente` e `agente_criador_interface`, com o modelo `nvidia/nemotron-3.5-super-vl-120b-a12b` (visão: recebe as imagens dos renders; troque com `NVIDIA_MODEL`). Modelos sem `vl` no nome recebem as imagens como aviso de texto.
    - `OPENROUTER_API_KEY` (alternativa): modelo gratuito `google/gemma-4-26b-a4b-it:free` (padrão, troque com `OPENROUTER_MODEL`).
    - `ANTHROPIC_API_KEY` (alternativa paga) e `AGENT_PROVIDER` (`nvidia`, `openrouter` ou `anthropic`, opcional; sem ele a ordem é NVIDIA, OpenRouter, Anthropic).
    - A busca web é gratuita e não precisa de chave: usa o DuckDuckGo e, como alternativa, a Wikipédia.

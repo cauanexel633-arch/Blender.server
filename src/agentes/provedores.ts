@@ -136,10 +136,10 @@ function interpretarOpenAI(dados: any, rotulo: string): Turno {
 /* ------------------------------ NVIDIA ------------------------------ */
 
 /**
- * NVIDIA (build.nvidia.com, API compatível com OpenAI). Modelo gratuito com chamada de ferramentas.
- * Verificado nas fontes: meta/llama-3.3-70b-instruct. Não recebe imagens: elas viram aviso de texto.
+ * NVIDIA (API compatível com OpenAI). Modelo de visão: recebe imagens dos renders.
+ * Modelos sem "vl" no nome não recebem imagens: elas viram aviso de texto.
  */
-export const MODELO_PADRAO_NVIDIA = "meta/llama-3.3-70b-instruct";
+export const MODELO_PADRAO_NVIDIA = "nvidia/nemotron-3.5-super-vl-120b-a12b";
 export const URL_NVIDIA = "https://integrate.api.nvidia.com/v1/chat/completions";
 
 export function criarNvidia(chaveBruta: string, modelo = process.env.NVIDIA_MODEL ?? MODELO_PADRAO_NVIDIA): Provedor {
@@ -153,7 +153,7 @@ export function criarNvidia(chaveBruta: string, modelo = process.env.NVIDIA_MODE
       const corpo = {
         model: modelo,
         max_tokens: 4096,
-        messages: mensagensOpenAI(sistema, instrucao, historico, false),
+        messages: mensagensOpenAI(sistema, instrucao, historico, /vl/i.test(modelo)),
         tools: ferramentasOpenAI(ferramentas),
       };
       const dados = await postarComEspera(URL_NVIDIA, cabecalhos, corpo, "NVIDIA");
