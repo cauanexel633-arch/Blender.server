@@ -240,7 +240,7 @@ async function rodarAgenteDeEtapa(deps: DepsEquipe, job: JobEquipe, etapa: "mode
     `SUGESTÕES E COMO CRIAR:\n${resumoSugestoes(job)}\n` +
     (job.feedback ? `\nCORREÇÕES DA AVALIAÇÃO ANTERIOR (faça-as):\n${job.feedback}\n` : "") +
     `\nAo terminar, responda em uma frase o que fez.`;
-  const r = await deps.agente({ instrucao, ferramentas: ferramentasDaLista(deps, nomes), maxPassos: 4 });
+  const r = await deps.agente({ instrucao, ferramentas: ferramentasDaLista(deps, nomes), maxPassos: 8 });
   return r.resposta.slice(0, 500);
 }
 
