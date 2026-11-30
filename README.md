@@ -79,8 +79,9 @@ Sem `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY`, as cenas ficam só na memória
 3. **Defina as variáveis de ambiente** (Settings → Environment Variables):
    - `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY`: armazenamento das cenas. A chave service_role é secreta: nunca a coloque no cliente MCP nem no código.
    - `MCP_TOKEN`: obrigatório. Gere com `openssl rand -hex 32`.
-   - `OPENROUTER_API_KEY` (recomendado): para a ferramenta `agente`, com o modelo gratuito `google/gemma-4-26b-a4b-it:free` (padrão). `OPENROUTER_MODEL` troca o modelo.
-   - `ANTHROPIC_API_KEY` (alternativa paga) e `AGENT_PROVIDER` (`openrouter` ou `anthropic`, opcional).
+   - `NVIDIA_API_KEY` (recomendado): para a ferramenta `agente` e `agente_criador_interface`, com o modelo gratuito `meta/llama-3.3-70b-instruct` (troque com `NVIDIA_MODEL`). Não recebe imagens: as imagens dos renders viram aviso de texto.
+   - `OPENROUTER_API_KEY` (alternativa): modelo gratuito `google/gemma-4-26b-a4b-it:free` (padrão, troque com `OPENROUTER_MODEL`).
+   - `ANTHROPIC_API_KEY` (alternativa paga) e `AGENT_PROVIDER` (`nvidia`, `openrouter` ou `anthropic`, opcional; sem ele a ordem é NVIDIA, OpenRouter, Anthropic).
    - A busca web é gratuita e não precisa de chave: usa o DuckDuckGo e, como alternativa, a Wikipédia.
    - `PUBLIC_URL`: endereço público do projeto, por exemplo `https://SEU-PROJETO.vercel.app`. Usado nos metadados OAuth. Sem ele, o servidor usa o host da requisição.
 4. **Faça o deploy** e confira `https://SEU-PROJETO.vercel.app/health`. Esperado: `autenticacao_configurada: true`, `persistencia: true`.
@@ -123,7 +124,7 @@ Exemplo de configuração JSON para esses clientes:
 - **Unidades e posição na exportação:** `escala` multiplica todas as coordenadas (0,1 para mm → cm; 0,001 para mm → m). `base_no_chao=true` assenta o menor ponto do modelo em y = 0. Use os dois antes de imprimir ou publicar. Cada exportação devolve um relatório com triângulos, dimensões finais e avisos (malhas abertas que não imprimem sólido).
 - **Textura por URL:** aceita só PNG ou JPEG públicos, de até 4 MB. Endereços internos são bloqueados.
 - **Booleanas:** operandos precisam ser malhas fechadas para resultados corretos. A inspeção avisa quando um objeto tem volume zero.
-- **Agente:** precisa de `OPENROUTER_API_KEY` ou `ANTHROPIC_API_KEY`. Usa o mesmo conjunto de ferramentas do cliente, exceto o próprio `agente`.
+- **Agente:** precisa de `NVIDIA_API_KEY`, `OPENROUTER_API_KEY` ou `ANTHROPIC_API_KEY`. Usa o mesmo conjunto de ferramentas do cliente, exceto o próprio `agente`.
 - **Modelos gratuitos:** o `openrouter/free` escolhe um modelo disponível a cada chamada, e nem todos suportam tool calling ou imagens. Se o agente falhar com "No endpoints found that support tool use", troque `OPENROUTER_MODEL` por outro modelo com suporte a ferramentas. O nome do modelo usado aparece na resposta do agente.
 
 ## Segurança

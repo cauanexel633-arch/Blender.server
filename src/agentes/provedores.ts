@@ -14,12 +14,13 @@ export interface Turno {
 }
 
 export interface Provedor {
-  nome: "openrouter" | "anthropic";
+  nome: "nvidia" | "openrouter" | "anthropic";
   modelo: string;
   enviar(sistema: string, ferramentas: Ferramenta[], instrucao: string, historico: Passo[]): Promise<Turno>;
 }
 
 const TIMEOUT_MS = 55_000;
+const ESPERAS_429_MS = [1500, 3000];
 
 function esquemaDe(f: Ferramenta): Record<string, unknown> {
   const { $schema, ...esquema } = z.toJSONSchema(z.object(f.schema)) as Record<string, unknown>;
@@ -39,17 +40,133 @@ async function postarJson(url: string, cabecalhos: Record<string, string>, corpo
   return JSON.parse(texto);
 }
 
-/* ------------------------------ OpenRouter ------------------------------ */
+/** Repete a chamada após HTTP 429 (limite de uso), até duas vezes. */
+async function postarComEspera(url: string, cabecalhos: Record<string, string>, corpo: unknown, rotulo: string): Promise<any> {
+  try {
+    return await postarJson(url, cabecalhos, corpo, rotulo);
+  } catch (erro) {
+    if (!/HTTP 429/.test((erro as Error).message)) throw erro;
+    let ultimo = erro as Error;
+    for (const espera of ESPERAS_429_MS) {
+      await new Promise((r) => setTimeout(r, espera));
+      try {
+        return await postarJson(url, cabecalhos, corpo, rotulo);
+      } catch (novo) {
+        ultimo = novo as Error;
+        if (!/HTTP 429/.test(ultimo.message)) throw ultimo;
+      }
+    }
+    throw ultimo;
+  }
+}
+
+/* ------------------- Formato OpenAI (NVIDIA e OpenRouter) ------------------- */
+
+/** Converte o histórico neutro para mensagens OpenAI. Sem suporte a imagem, as imagens viram um aviso de texto. */
+function mensagensOpenAI(sistema: string, instrucao: string, historico: Passo[], aceitaImagens: boolean) {
+  const mensagens: Record<string, unknown>[] = [
+    { role: "system", content: sistema },
+    { role: "user", content: instrucao },
+  ];
+  for (const passo of historico) {
+    if (passo.tipo === "assistente") {
+      mensagens.push({
+        role: "assistant",
+        content: passo.textos.join("\n") || null,
+        ...(passo.chamadas.length
+          ? {
+              tool_calls: passo.chamadas.map((c) => ({
+                id: c.id,
+                type: "function",
+                function: { name: c.nome, arguments: JSON.stringify(c.argumentos ?? {}) },
+              })),
+            }
+          : {}),
+      });
+    } else {
+      const imagens: Record<string, unknown>[] = [];
+      for (const item of passo.itens) {
+        const textos = item.conteudo
+          .map((c) =>
+            c.type === "text"
+              ? c.text
+              : c.type === "resource"
+                ? `[arquivo ${c.resource.uri}]`
+                : aceitaImagens
+                  ? "[imagem anexada abaixo]"
+                  : "[imagem omitida: este modelo não recebe imagens; use as medidas do texto]",
+          )
+          .join("\n");
+        mensagens.push({ role: "tool", tool_call_id: item.id, content: item.erro ? `Erro: ${textos}` : textos });
+        if (aceitaImagens) {
+          for (const c of item.conteudo) {
+            if (c.type === "image") imagens.push({ type: "image_url", image_url: { url: `data:${c.mimeType};base64,${c.data}` } });
+          }
+        }
+      }
+      if (imagens.length) {
+        mensagens.push({ role: "user", content: [{ type: "text", text: "Imagem(ns) do resultado:" }, ...imagens] });
+      }
+    }
+  }
+  return mensagens;
+}
+
+function ferramentasOpenAI(ferramentas: Ferramenta[]) {
+  return ferramentas.map((f) => ({ type: "function", function: { name: f.nome, description: f.descricao, parameters: esquemaDe(f) } }));
+}
+
+/** Lê a primeira escolha da resposta OpenAI: textos e chamadas de ferramenta. */
+function interpretarOpenAI(dados: any, rotulo: string): Turno {
+  const mensagem = dados.choices?.[0]?.message;
+  if (!mensagem) throw new Error(`${rotulo} não devolveu nenhuma escolha`);
+  const textos = typeof mensagem.content === "string" && mensagem.content.trim() ? [mensagem.content.trim()] : [];
+  const chamadas: Chamada[] = (mensagem.tool_calls ?? []).map((tc: any) => {
+    let argumentos: unknown = {};
+    try {
+      argumentos = JSON.parse(tc.function?.arguments || "{}");
+    } catch {
+      argumentos = { __json_invalido: String(tc.function?.arguments) };
+    }
+    return { id: tc.id, nome: tc.function?.name, argumentos };
+  });
+  return { textos, chamadas };
+}
+
+/* ------------------------------ NVIDIA ------------------------------ */
 
 /**
- * OpenRouter usa a API no formato OpenAI. O modelo padrão é o Gemma 4 gratuito, com ferramentas e imagens.
- * `openrouter/free` escolhe um modelo
- * gratuito disponível por requisição; o nome real aparece em `model` na resposta.
+ * NVIDIA (build.nvidia.com, API compatível com OpenAI). Modelo gratuito com chamada de ferramentas.
+ * Verificado nas fontes: meta/llama-3.3-70b-instruct. Não recebe imagens: elas viram aviso de texto.
  */
+export const MODELO_PADRAO_NVIDIA = "meta/llama-3.3-70b-instruct";
+export const URL_NVIDIA = "https://integrate.api.nvidia.com/v1/chat/completions";
+
+export function criarNvidia(chaveBruta: string, modelo = process.env.NVIDIA_MODEL ?? MODELO_PADRAO_NVIDIA): Provedor {
+  const chave = normalizarChave(chaveBruta);
+  if (!chave) throw new Error("NVIDIA_API_KEY está vazia no servidor. Cole a chave da NVIDIA no campo, sem espaços.");
+  const cabecalhos = { authorization: `Bearer ${chave}`, accept: "application/json" };
+  return {
+    nome: "nvidia",
+    modelo,
+    async enviar(sistema, ferramentas, instrucao, historico) {
+      const corpo = {
+        model: modelo,
+        max_tokens: 4096,
+        messages: mensagensOpenAI(sistema, instrucao, historico, false),
+        tools: ferramentasOpenAI(ferramentas),
+      };
+      const dados = await postarComEspera(URL_NVIDIA, cabecalhos, corpo, "NVIDIA");
+      return interpretarOpenAI(dados, "NVIDIA");
+    },
+  };
+}
+
+/* ------------------------------ OpenRouter ------------------------------ */
+
 export const MODELO_PADRAO_OPENROUTER = "google/gemma-4-26b-a4b-it:free";
 /** Modelos reserva, tentados pelo OpenRouter quando o principal falha (ex.: limite de uso gratuito). */
 export const MODELOS_RESERVA_OPENROUTER = ["nvidia/nemotron-3.5-super-vl:free", "openrouter/free"];
-const ESPERAS_429_MS = [1500, 3000];
 
 /** Limpa a chave colada: espaços, quebras de linha e o prefixo "Bearer " copiado junto. */
 export function normalizarChave(bruta: string): string {
@@ -64,88 +181,19 @@ export function criarOpenRouter(chaveBruta: string, modelo = process.env.OPENROU
     "http-referer": "https://bender-3d-mcp.vercel.app",
     "x-title": "bender-3d-mcp",
   };
-
   return {
     nome: "openrouter",
     modelo,
     async enviar(sistema, ferramentas, instrucao, historico) {
-      const mensagens: Record<string, unknown>[] = [
-        { role: "system", content: sistema },
-        { role: "user", content: instrucao },
-      ];
-      for (const passo of historico) {
-        if (passo.tipo === "assistente") {
-          mensagens.push({
-            role: "assistant",
-            content: passo.textos.join("\n") || null,
-            ...(passo.chamadas.length
-              ? {
-                  tool_calls: passo.chamadas.map((c) => ({
-                    id: c.id,
-                    type: "function",
-                    function: { name: c.nome, arguments: JSON.stringify(c.argumentos ?? {}) },
-                  })),
-                }
-              : {}),
-          });
-        } else {
-          const imagens: Record<string, unknown>[] = [];
-          for (const item of passo.itens) {
-            const textos = item.conteudo
-              .map((c) => (c.type === "text" ? c.text : c.type === "resource" ? `[arquivo ${c.resource.uri}]` : "[imagem anexada abaixo]"))
-              .join("\n");
-            mensagens.push({ role: "tool", tool_call_id: item.id, content: item.erro ? `Erro: ${textos}` : textos });
-            for (const c of item.conteudo) {
-              if (c.type === "image") {
-                imagens.push({ type: "image_url", image_url: { url: `data:${c.mimeType};base64,${c.data}` } });
-              }
-            }
-          }
-          if (imagens.length) {
-            mensagens.push({ role: "user", content: [{ type: "text", text: "Imagem(ns) do resultado:" }, ...imagens] });
-          }
-        }
-      }
-
       const corpo = {
         model: modelo,
         models: [modelo, ...MODELOS_RESERVA_OPENROUTER.filter((m) => m !== modelo)],
         max_tokens: 4096,
-        messages: mensagens,
-        tools: ferramentas.map((f) => ({
-          type: "function",
-          function: { name: f.nome, description: f.descricao, parameters: esquemaDe(f) },
-        })),
+        messages: mensagensOpenAI(sistema, instrucao, historico, true),
+        tools: ferramentasOpenAI(ferramentas),
       };
-      const dados = await postarJson("https://openrouter.ai/api/v1/chat/completions", cabecalhos, corpo, "OpenRouter").catch(async (erro: Error) => {
-        // Limite de uso (429): espera um pouco e tenta de novo, até duas vezes.
-        if (!/HTTP 429/.test(erro.message)) throw erro;
-        let ultimo = erro;
-        for (const espera of ESPERAS_429_MS) {
-          await new Promise((r) => setTimeout(r, espera));
-          try {
-            return await postarJson("https://openrouter.ai/api/v1/chat/completions", cabecalhos, corpo, "OpenRouter");
-          } catch (novo) {
-            ultimo = novo as Error;
-            if (!/HTTP 429/.test(ultimo.message)) throw ultimo;
-          }
-        }
-        throw ultimo;
-      });
-
-      const mensagem = dados.choices?.[0]?.message;
-      if (!mensagem) throw new Error("OpenRouter não devolveu nenhuma escolha");
-      const textos = typeof mensagem.content === "string" && mensagem.content.trim() ? [mensagem.content.trim()] : [];
-      const chamadas: Chamada[] = (mensagem.tool_calls ?? []).map((tc: any) => {
-        let argumentos: unknown = {};
-        try {
-          argumentos = JSON.parse(tc.function?.arguments || "{}");
-        } catch {
-          argumentos = { __json_invalido: String(tc.function?.arguments) };
-        }
-        return { id: tc.id, nome: tc.function?.name, argumentos };
-      });
-      return { textos, chamadas };
+      const dados = await postarComEspera("https://openrouter.ai/api/v1/chat/completions", cabecalhos, corpo, "OpenRouter");
+      return interpretarOpenAI(dados, "OpenRouter");
     },
   };
 }
@@ -209,21 +257,28 @@ export function criarAnthropic(chave: string, modelo = process.env.AGENT_MODEL ?
 }
 
 /**
- * Escolhe o provedor: AGENT_PROVIDER força um; senão usa OpenRouter se houver chave,
- * caindo para Anthropic.
+ * Escolhe o provedor. AGENT_PROVIDER força um. Sem ele, usa NVIDIA se houver NVIDIA_API_KEY,
+ * senão OpenRouter, senão Anthropic.
  */
 export function escolherProvedor(): Provedor {
   const forcado = process.env.AGENT_PROVIDER;
+  const chaveNv = process.env.NVIDIA_API_KEY;
   const chaveOr = process.env.OPENROUTER_API_KEY;
   const chaveAn = process.env.ANTHROPIC_API_KEY;
   if (forcado === "anthropic") {
     if (!chaveAn) throw new Error("AGENT_PROVIDER=anthropic exige ANTHROPIC_API_KEY");
     return criarAnthropic(chaveAn);
   }
-  if (forcado === "openrouter" || chaveOr) {
+  if (forcado === "openrouter") {
     if (!chaveOr) throw new Error("AGENT_PROVIDER=openrouter exige OPENROUTER_API_KEY");
     return criarOpenRouter(chaveOr);
   }
+  if (forcado === "nvidia") {
+    if (!chaveNv) throw new Error("AGENT_PROVIDER=nvidia exige NVIDIA_API_KEY");
+    return criarNvidia(chaveNv);
+  }
+  if (chaveNv) return criarNvidia(chaveNv);
+  if (chaveOr) return criarOpenRouter(chaveOr);
   if (chaveAn) return criarAnthropic(chaveAn);
-  throw new Error("Agente indisponível: defina OPENROUTER_API_KEY (recomendado) ou ANTHROPIC_API_KEY");
+  throw new Error("Agente indisponível: defina NVIDIA_API_KEY (recomendado), OPENROUTER_API_KEY ou ANTHROPIC_API_KEY");
 }

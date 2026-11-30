@@ -8,7 +8,7 @@ const json = (corpo: unknown) =>
   new Response(JSON.stringify(corpo), { status: 200, headers: { "content-type": "application/json" } });
 
 const limparEnv = () => {
-  for (const k of ["OPENROUTER_API_KEY", "ANTHROPIC_API_KEY", "AGENT_PROVIDER", "OPENROUTER_MODEL", "AGENT_MODEL"]) {
+  for (const k of ["NVIDIA_API_KEY", "NVIDIA_MODEL", "OPENROUTER_API_KEY", "ANTHROPIC_API_KEY", "AGENT_PROVIDER", "OPENROUTER_MODEL", "AGENT_MODEL"]) {
     delete process.env[k];
   }
 };
@@ -222,5 +222,47 @@ describe("limite de uso do OpenRouter (429)", () => {
     expect(corpos[0].models[0]).toBe("google/gemma-4-26b-a4b-it:free");
     expect(corpos[0].models.length).toBeGreaterThan(1);
     vi.unstubAllGlobals();
+  });
+});
+
+describe("provedor NVIDIA", () => {
+  beforeEach(limparEnv);
+  afterEach(() => {
+    limparEnv();
+    vi.unstubAllGlobals();
+  });
+
+  it("é o provedor padrão quando há NVIDIA_API_KEY, mesmo com OpenRouter configurado", () => {
+    process.env.NVIDIA_API_KEY = "nv";
+    process.env.OPENROUTER_API_KEY = "or";
+    const p = escolherProvedor();
+    expect(p.nome).toBe("nvidia");
+    expect(p.modelo).toBe("meta/llama-3.3-70b-instruct");
+  });
+
+  it("NVIDIA_MODEL troca o modelo", () => {
+    process.env.NVIDIA_API_KEY = "nv";
+    process.env.NVIDIA_MODEL = "meta/llama-3.1-70b-instruct";
+    expect(escolherProvedor().modelo).toBe("meta/llama-3.1-70b-instruct");
+  });
+
+  it("AGENT_PROVIDER=nvidia exige a chave", () => {
+    process.env.AGENT_PROVIDER = "nvidia";
+    expect(() => escolherProvedor()).toThrow(/NVIDIA_API_KEY/);
+  });
+
+  it("envia para a API da NVIDIA sem o campo models do OpenRouter", async () => {
+    process.env.NVIDIA_API_KEY = "  Bearer nv-chave  ";
+    const chamadas: { url: string; corpo: any; cabecalhos: any }[] = [];
+    vi.stubGlobal("fetch", async (url: string, init: any) => {
+      chamadas.push({ url, corpo: JSON.parse(init.body), cabecalhos: init.headers });
+      return json({ choices: [{ message: { content: "pronto" } }] });
+    });
+    const resultado = await executarAgente({ instrucao: "faça algo simples", ferramentas: [], maxPassos: 2 });
+    expect(resultado.resposta).toBe("pronto");
+    expect(chamadas[0].url).toBe("https://integrate.api.nvidia.com/v1/chat/completions");
+    expect(chamadas[0].corpo.model).toBe("meta/llama-3.3-70b-instruct");
+    expect(chamadas[0].corpo.models).toBeUndefined();
+    expect(chamadas[0].cabecalhos.authorization).toBe("Bearer nv-chave");
   });
 });
