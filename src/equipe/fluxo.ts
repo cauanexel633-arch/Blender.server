@@ -200,11 +200,21 @@ async function sugerir(deps: DepsEquipe, job: JobEquipe): Promise<Sugestao[]> {
   return sugestoes;
 }
 
-/** Pedidos de proporção quadrada (1:1) criam a tela quadrada; o padrão é 800x600. */
+/** Tamanho e fundo do objeto base: NxN do pedido (ex.: 32x32), proporção 1:1 ou o padrão; pixel art e 'transparente' usam fundo transparente. */
 export function dimensoesDoJob(job: JobEquipe, padrao: Record<string, unknown>): Record<string, unknown> {
   if (!("largura" in padrao)) return {};
   const texto = `${job.pedido} ${JSON.stringify(job.briefing)}`.toLowerCase();
-  return /quadrad|1:1|square/.test(texto) ? { largura: 800, altura: 800 } : {};
+  const extras: Record<string, unknown> = {};
+  const medida = texto.match(/(\d{1,4})\s*[x×]\s*(\d{1,4})/);
+  if (medida) {
+    extras.largura = Math.min(4000, Math.max(1, Number(medida[1])));
+    extras.altura = Math.min(4000, Math.max(1, Number(medida[2])));
+  } else if (/quadrad|1:1|square/.test(texto)) {
+    extras.largura = 800;
+    extras.altura = 800;
+  }
+  if (job.area === "2d" && /pixel|sprite|transparente|transparent/.test(texto)) extras.fundo = "transparente";
+  return extras;
 }
 
 /** Cria o objeto base da área (nova cena, desenho ou interface). */
@@ -252,7 +262,11 @@ async function rodarAgenteDeEtapa(deps: DepsEquipe, job: JobEquipe, etapa: "mode
     (job.feedback ? `\nCORREÇÕES DA AVALIAÇÃO ANTERIOR (faça-as):\n${job.feedback}\n` : "") +
     `\nREGRAS: faça as criações direto, com as ferramentas de criação. Não repita consultas (obter, inspecionar): no máximo uma. ` +
     `Use no máximo 8 chamadas de ferramenta. Ao terminar, responda "pronto" e uma frase do que fez.`;
-  const r = await deps.agente({ instrucao, ferramentas: ferramentasDaLista(deps, nomes), maxPassos: 8 });
+  let r = await deps.agente({ instrucao, ferramentas: ferramentasDaLista(deps, nomes), maxPassos: 8 });
+  // Resposta vazia sem nenhuma ferramenta: o modelo falhou em silêncio; tenta de novo uma vez.
+  if (!r.resposta.trim() && (r.ferramentas_usadas ?? []).length === 0) {
+    r = await deps.agente({ instrucao, ferramentas: ferramentasDaLista(deps, nomes), maxPassos: 8 });
+  }
   const usadas = (r.ferramentas_usadas ?? []).join(", ") || "nenhuma";
   const resumo = r.resposta.slice(0, 300);
   return `${resumo}${r.limite_atingido ? " [limite de passos]" : ""} [ferramentas: ${usadas}]`;

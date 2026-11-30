@@ -119,6 +119,8 @@ describe("dimensões pelo briefing", () => {
     expect(dimensoesDoJob(base, { largura: 800, altura: 600 })).toEqual({ largura: 800, altura: 800 });
     expect(dimensoesDoJob({ pedido: "banner", briefing: {} } as any, { largura: 800, altura: 600 })).toEqual({});
     expect(dimensoesDoJob({ pedido: "quadrado", briefing: {} } as any, {})).toEqual({});
+    expect(dimensoesDoJob({ area: "2d", pedido: "pixel art 32x32 do personagem", briefing: {} } as any, { largura: 800, altura: 600 })).toEqual({ largura: 32, altura: 32, fundo: "transparente" });
+    expect(dimensoesDoJob({ area: "interface", pedido: "menu transparente 1280x720", briefing: {} } as any, { largura: 800, altura: 600 })).toEqual({ largura: 1280, altura: 720 });
   });
 
   it("falha do principal e do reserva aparecem juntas", async () => {
