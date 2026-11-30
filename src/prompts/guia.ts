@@ -100,6 +100,10 @@ VISUALIZADOR AO VIVO
 - Use abrir_visualizador (tipo cena, desenho ou interface, e o id) para gerar um link novo quando o antigo expirar (vale 2 horas).
 - Em agente_criador_interface o link vem só no resultado final, porque o agente roda até terminar. Para acompanhar durante a criação, use criar_interface_de_modelo ou criar_interface e depois abrir_visualizador.
 
+BIBLIOTECAS ONLINE
+- Use buscar_biblioteca para achar recursos prontos: modelo3d, textura e hdri (Poly Haven, CC0) e icone (Iconify, SVG). Busque em inglês.
+- Ela só busca e devolve links com a licença. Não baixa nem altera o projeto. Mostre os resultados ao usuário e espere a escolha antes de usar qualquer item.
+
 HABILIDADES POR ÁREA
 - Antes de criar, chame consultar_habilidades com a área (modelagem3d, impressao3d, animacao3d, desenho2d, pixelart, vfx, interface ou audio). Ele traz medidas, fluxo e checklist profissionais. Siga o guia da área.
 

@@ -24,6 +24,7 @@ Servidor **MCP remoto** para modelagem 3D, hospedado na **Vercel**. Não depende
 | Referências | `salvar_referencia`, `listar_referencias`, `obter_referencia`, `aplicar_referencia`, `apagar_referencia`: biblioteca de trabalhos aprovados (3D, 2D, pixel art e interface) guardada no Supabase, reutilizável pelo token |
 | Revisão | `revisar_trabalho`: revisor independente (não vê o raciocínio de quem criou) confere o resultado com o pedido original e a checklist da área; devolve aprovado, nota e problemas por gravidade |
 | Visualizador | `abrir_visualizador`: link ao vivo de uma cena 3D (three.js), desenho 2D ou interface (iframe sem scripts), atualizado a cada 2 s; assinado com MCP_TOKEN e válido por 2 horas. As criações (`criar_cena`, `criar_desenho`, `criar_interface`, `criar_interface_de_modelo`, `agente_criador_interface`) já devolvem `visualizador_url` |
+| Bibliotecas | `buscar_biblioteca`: busca recursos gratuitos e devolve links com licença: modelos 3D, texturas e HDRIs (Poly Haven, CC0) e ícones SVG (Iconify). Só busca, não baixa nem altera o projeto |
 | Habilidades | `consultar_habilidades`: guia profissional por área (modelagem, impressão 3D, animação, 2D, pixel art, VFX, interface, áudio) com fluxo, medidas e checklist |
 | Agente | `agente` (sub-agente que escolhe as ferramentas sozinho; usa OpenRouter com modelo gratuito por padrão, ou Anthropic) |
 
