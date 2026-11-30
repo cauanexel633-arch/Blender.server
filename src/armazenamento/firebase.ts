@@ -1,6 +1,7 @@
 import { cert, getApps, initializeApp, type App } from "firebase-admin/app";
 import { getFirestore, type Firestore, type DocumentSnapshot } from "firebase-admin/firestore";
-import { getStorage, type Bucket } from "firebase-admin/storage";
+import { getStorage } from "firebase-admin/storage";
+type FirebaseBucket = ReturnType<ReturnType<typeof getStorage>["bucket"]>;
 
 interface ContaServico {
   project_id?: string;
@@ -10,7 +11,7 @@ interface ContaServico {
 
 let app: App | null | undefined;
 let firestore: Firestore | null | undefined;
-let bucket: Bucket | null | undefined;
+let bucket: FirebaseBucket | null | undefined;
 
 function obterContaServico(): ContaServico | null {
   const json = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
@@ -57,7 +58,7 @@ export function obterFirestore(): Firestore | null {
   return firestore;
 }
 
-export function obterBucket(): Bucket | null {
+export function obterBucket(): FirebaseBucket | null {
   if (bucket !== undefined) return bucket;
   const firebaseApp = obterFirebaseApp();
   const nome = process.env.FIREBASE_STORAGE_BUCKET;
