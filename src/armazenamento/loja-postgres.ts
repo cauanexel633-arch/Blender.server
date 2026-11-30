@@ -1,0 +1,7 @@
+import { inicializarBanco, obterBanco } from "./banco.js";
+export type ColecaoDocumento = "cenas" | "desenhos" | "interfaces" | "referencias";
+function validar(c: string): asserts c is ColecaoDocumento { if (!["cenas","desenhos","interfaces","referencias"].includes(c)) throw new Error("Coleção inválida."); }
+export async function listarDocumentos<T>(c: ColecaoDocumento): Promise<T[]> { validar(c); await inicializarBanco(); const r=await obterBanco().unsafe("SELECT dados FROM "+c+" ORDER BY atualizada_em DESC NULLS LAST, inserida_em DESC"); return r.map(x=>x.dados as T); }
+export async function obterDocumento<T>(c: ColecaoDocumento,id:string):Promise<T|null>{ validar(c); await inicializarBanco(); const r=await obterBanco().unsafe("SELECT dados FROM "+c+" WHERE id=$1",[id]); return r.length ? r[0].dados as T : null; }
+export async function salvarDocumento(c:ColecaoDocumento,id:string,dados:unknown):Promise<void>{ validar(c); await inicializarBanco(); const d=dados as {criada_em?:string;atualizada_em?:string}; await obterBanco().unsafe("INSERT INTO "+c+" (id,dados,criada_em,atualizada_em) VALUES ($1,$2::jsonb,$3,$4) ON CONFLICT(id) DO UPDATE SET dados=EXCLUDED.dados,criada_em=EXCLUDED.criada_em,atualizada_em=EXCLUDED.atualizada_em",[id,JSON.stringify(dados),d?.criada_em??null,d?.atualizada_em??null]); }
+export async function apagarDocumento(c:ColecaoDocumento,id:string):Promise<boolean>{ validar(c); await inicializarBanco(); const r=await obterBanco().unsafe("DELETE FROM "+c+" WHERE id=$1 RETURNING id",[id]); return r.length>0; }
