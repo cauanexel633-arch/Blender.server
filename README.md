@@ -59,6 +59,14 @@ Cliente de IA ──HTTPS / Bearer──► /mcp (Vercel Function, stateless)
 
 Eixo Y para cima (convenção do glTF). Unidades arbitrárias; para impressão, use 1 unidade = 1 mm.
 
+## Painel de atividade MCP
+
+A página inicial abre o monitor de execução. Informe o token MCP para acompanhar chamadas feitas por qualquer cliente conectado ao mesmo servidor. O navegador mantém o token apenas em memória e consulta `/api/atividade` a cada 3 segundos.
+
+Para habilitar a visão compartilhada entre instâncias Vercel, aplique `supabase/migrations/005_atividade_mcp.sql` no projeto Supabase e mantenha `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY` configuradas apenas no servidor. A tabela usa RLS, não concede acesso a `anon` nem `authenticated`, e guarda somente nome da ferramenta, estado, horário, duração e identificador da instância — nunca argumentos ou resultados.
+
+Sem a migração ou sem acesso ao banco, o monitor informa que está exibindo apenas a atividade local da instância.
+
 ## Rodar localmente
 
 ```bash
