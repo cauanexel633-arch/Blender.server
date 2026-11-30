@@ -166,7 +166,7 @@ export function criarCompativel(config: ConfigCompativel): Provedor {
     async enviar(sistema, ferramentas, instrucao, historico) {
       const corpo = {
         model: config.modelo,
-        max_tokens: 4096,
+        max_tokens: 2048,
         messages: mensagensOpenAI(sistema, instrucao, historico, config.aceitaImagens),
         tools: ferramentasOpenAI(ferramentas),
       };
@@ -202,7 +202,7 @@ export function criarNvidia(chaveBruta: string, modelo = process.env.NVIDIA_MODE
     async enviar(sistema, ferramentas, instrucao, historico) {
       const corpo = {
         model: modelo,
-        max_tokens: 4096,
+        max_tokens: 2048,
         messages: mensagensOpenAI(sistema, instrucao, historico, /vl/i.test(modelo)),
         tools: ferramentasOpenAI(ferramentas),
       };
@@ -238,7 +238,7 @@ export function criarOpenRouter(chaveBruta: string, modelo = process.env.OPENROU
       const corpo = {
         model: modelo,
         models: [modelo, ...MODELOS_RESERVA_OPENROUTER.filter((m) => m !== modelo)],
-        max_tokens: 4096,
+        max_tokens: 2048,
         messages: mensagensOpenAI(sistema, instrucao, historico, true),
         tools: ferramentasOpenAI(ferramentas),
       };
@@ -287,7 +287,7 @@ export function criarAnthropic(chave: string, modelo = process.env.AGENT_MODEL ?
         { "x-api-key": chave, "anthropic-version": "2023-06-01" },
         {
           model: modelo,
-          max_tokens: 4096,
+          max_tokens: 2048,
           system: sistema,
           tools: ferramentas.map((f) => ({ name: f.nome, description: f.descricao, input_schema: esquemaDe(f) })),
           messages: mensagens,

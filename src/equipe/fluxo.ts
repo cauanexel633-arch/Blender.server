@@ -242,6 +242,7 @@ function ferramentasDaLista(deps: DepsEquipe, nomes: string[]): Ferramenta[] {
 
 function resumoSugestoes(job: JobEquipe): string {
   return job.sugestoes
+    .slice(0, 3)
     .map((s, i) => `${i + 1}. ${s.titulo} (${s.tipo})\n   Como criar:\n${s.como_criar.map((p) => `   - ${p}`).join("\n")}${s.links.length ? `\n   Links: ${s.links.map((l) => `${l.url} [${l.licenca}]`).join("; ")}` : ""}`)
     .join("\n");
 }
