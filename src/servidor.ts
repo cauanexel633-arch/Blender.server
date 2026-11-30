@@ -3,6 +3,7 @@ import { todasFerramentas } from "./ferramentas/index.js";
 import type { Conteudo } from "./ferramentas/tipos.js";
 import { TEXTO_GUIA } from "./prompts/guia.js";
 import { registrarPrompts } from "./prompts/index.js";
+import { finalizarAtividadeMcp, iniciarAtividadeMcp } from "./observabilidade.js";
 
 export const VERSAO = "0.1.0";
 
@@ -20,10 +21,13 @@ export function criarServidorMcp(): McpServer {
         annotations: { readOnlyHint: Boolean(f.somenteLeitura), destructiveHint: Boolean(f.destrutiva) },
       },
       async (args: unknown) => {
+        const atividadeId = await iniciarAtividadeMcp(f.nome, f.titulo);
         try {
           const conteudo: Conteudo[] = await f.executar(args);
+          await finalizarAtividadeMcp(atividadeId, "succeeded");
           return { content: conteudo };
         } catch (erro) {
+          await finalizarAtividadeMcp(atividadeId, "failed");
           const mensagem = erro instanceof Error ? erro.message : String(erro);
           return { isError: true, content: [{ type: "text" as const, text: `Erro: ${mensagem}` }] };
         }
