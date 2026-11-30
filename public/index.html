@@ -3,25 +3,275 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>bender-3d-mcp</title>
+<meta name="theme-color" content="#090c12">
+<title>BENDER · Monitor MCP</title>
 <style>
-  :root { color-scheme: light dark; --fg:#111; --bg:#fafafa; --muted:#666; }
-  @media (prefers-color-scheme: dark) { :root { --fg:#eee; --bg:#111; --muted:#999; } }
-  body { margin:0; font:16px/1.5 system-ui, sans-serif; background:var(--bg); color:var(--fg); }
-  main { max-width:640px; margin:0 auto; padding:24px 16px; }
-  code { font-family: ui-monospace, monospace; }
-  .muted { color:var(--muted); }
+  :root {
+    color-scheme: dark;
+    --bg:#090c12; --panel:#101620; --panel2:#151e2b; --line:#202c3b;
+    --text:#e9f0f8; --muted:#8c9bad; --accent:#79e1bf; --blue:#88b9ff;
+    --green:#67d7a4; --yellow:#f0c674; --red:#f18b8b;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; min-height:100vh; color:var(--text); background:
+    radial-gradient(900px 520px at 80% -12%,rgba(75,119,167,.16),transparent 65%),
+    radial-gradient(680px 420px at -8% 16%,rgba(66,166,139,.08),transparent 65%),var(--bg);
+    font:14px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+  button,input { font:inherit; }
+  .shell { max-width:1220px; margin:0 auto; padding:28px 24px 64px; }
+  header { display:flex; align-items:center; justify-content:space-between; gap:20px; padding-bottom:26px; border-bottom:1px solid var(--line); }
+  .brand { display:flex; align-items:center; gap:12px; }
+  .mark { display:grid; place-items:center; width:38px; height:38px; border-radius:12px; background:linear-gradient(145deg,#8be3c3,#4a9cbd); color:#09130f; font-weight:900; letter-spacing:-1px; }
+  .brand strong { display:block; font-size:14px; letter-spacing:.15em; }
+  .brand small { color:var(--muted); font-size:11px; letter-spacing:.08em; }
+  .server-state { display:flex; align-items:center; gap:8px; color:var(--muted); font-size:12px; }
+  .dot { width:8px; height:8px; border-radius:50%; background:#697789; box-shadow:0 0 0 4px rgba(105,119,137,.12); }
+  .dot.online { background:var(--green); box-shadow:0 0 0 4px rgba(103,215,164,.12); }
+  .dot.warn { background:var(--yellow); box-shadow:0 0 0 4px rgba(240,198,116,.12); }
+  .intro { padding:34px 0 24px; }
+  .eyebrow { color:var(--accent); text-transform:uppercase; letter-spacing:.16em; font-size:10px; font-weight:700; }
+  h1 { margin:9px 0 7px; font-size:clamp(26px,4vw,36px); letter-spacing:-.045em; line-height:1.1; }
+  .intro p { margin:0; color:var(--muted); max-width:690px; }
+  .toolbar { display:flex; flex-wrap:wrap; align-items:end; justify-content:space-between; gap:18px; margin:20px 0 18px; }
+  .auth { display:flex; flex:1 1 470px; gap:9px; align-items:end; }
+  .field { flex:1; min-width:210px; }
+  label { display:block; color:var(--muted); font-size:11px; margin-bottom:7px; }
+  input { width:100%; padding:11px 13px; color:var(--text); background:#0c121a; border:1px solid var(--line); border-radius:9px; outline:none; }
+  input:focus { border-color:#5cae9b; box-shadow:0 0 0 3px rgba(92,174,155,.12); }
+  button { padding:11px 16px; background:var(--accent); color:#07120f; border:0; border-radius:9px; font-weight:750; cursor:pointer; }
+  button:hover { filter:brightness(1.06); }
+  button.secondary { color:var(--text); background:#172130; border:1px solid var(--line); }
+  button:disabled { opacity:.5; cursor:wait; }
+  .toolbar-note { color:var(--muted); font-size:11px; max-width:300px; }
+  .summary { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin:18px 0; }
+  .metric,.panel { background:linear-gradient(160deg,rgba(20,30,43,.96),rgba(13,19,28,.96)); border:1px solid var(--line); border-radius:13px; }
+  .metric { padding:16px 17px; }
+  .metric span { display:block; color:var(--muted); font-size:11px; }
+  .metric strong { display:block; margin-top:4px; font-size:25px; letter-spacing:-.04em; font-variant-numeric:tabular-nums; }
+  .feed-head { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:18px 19px; border-bottom:1px solid var(--line); }
+  .feed-head h2 { margin:0; font-size:14px; }
+  .feed-meta { color:var(--muted); font-size:11px; }
+  .activity-list { padding:0 16px; }
+  .activity { display:grid; grid-template-columns:34px minmax(0,1fr) auto; gap:13px; align-items:center; padding:15px 3px; border-bottom:1px solid rgba(32,44,59,.72); }
+  .activity:last-child { border-bottom:0; }
+  .activity-icon { display:grid; place-items:center; width:32px; height:32px; border-radius:10px; background:#1d2a38; color:var(--blue); font-size:14px; font-weight:800; }
+  .activity-main { min-width:0; }
+  .activity-title { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:700; }
+  .activity-sub { display:flex; flex-wrap:wrap; gap:6px 11px; margin-top:3px; color:var(--muted); font-size:11px; }
+  .status { align-self:center; display:inline-flex; align-items:center; gap:6px; padding:5px 9px; border-radius:100px; background:#1b2831; color:var(--muted); font-size:10px; white-space:nowrap; }
+  .status:before { content:""; width:6px; height:6px; border-radius:50%; background:currentColor; }
+  .status.running { color:var(--yellow); background:rgba(240,198,116,.09); }
+  .status.succeeded { color:var(--green); background:rgba(103,215,164,.09); }
+  .status.failed { color:var(--red); background:rgba(241,139,139,.09); }
+  .empty { padding:48px 20px; text-align:center; color:var(--muted); }
+  .empty strong { display:block; color:var(--text); font-size:13px; margin-bottom:5px; }
+  .message { min-height:19px; margin:8px 0 0; color:var(--muted); font-size:11px; }
+  .message.error { color:var(--red); }
+  .footer { display:flex; flex-wrap:wrap; justify-content:space-between; gap:10px; padding:16px 2px; color:var(--muted); font-size:11px; }
+  .footer code { color:#b6c5d6; }
+  @media(max-width:700px) { .shell{padding:18px 14px 40px} header{align-items:flex-start} .summary{grid-template-columns:repeat(2,minmax(0,1fr))} .toolbar{align-items:stretch} .auth{flex-basis:100%} .activity{grid-template-columns:30px minmax(0,1fr)} .status{grid-column:2;justify-self:start;margin-top:-6px} .toolbar-note{max-width:none} }
+  @media(max-width:430px) { .auth{display:grid;grid-template-columns:1fr} .auth button{width:100%} .server-state{font-size:0} .server-state .dot{flex:none} }
 </style>
 </head>
 <body>
-<main>
-  <h1>bender-3d-mcp</h1>
-  <p>Servidor MCP remoto para modelagem 3D. Não há interface web: conecte um cliente MCP.</p>
-  <ul>
-    <li>Endpoint MCP: <code>/mcp</code> (POST, cabeçalho <code>Authorization: Bearer &lt;token&gt;</code>)</li>
-    <li>Diagnóstico: <code>/health</code></li>
-  </ul>
-  <p class="muted">Documentação de instalação e uso no README do repositório.</p>
-</main>
+<div class="shell">
+  <header>
+    <div class="brand">
+      <div class="mark">B</div>
+      <div><strong>BENDER</strong><small>3D AI WORKSPACE · MCP SERVER</small></div>
+    </div>
+    <div class="server-state"><span class="dot" id="connection-dot"></span><span id="connection-label">Aguardando conexão</span></div>
+  </header>
+
+  <section class="intro">
+    <div class="eyebrow">Observabilidade compartilhada</div>
+    <h1>Atividade dos agentes</h1>
+    <p>Acompanhe ferramentas MCP em execução, mesmo quando iniciadas por outro cliente conectado ao mesmo servidor.</p>
+  </section>
+
+  <section class="toolbar" aria-label="Conexão com o monitor">
+    <form class="auth" id="auth-form">
+      <div class="field">
+        <label for="access-token">Token de acesso do servidor MCP</label>
+        <input id="access-token" type="password" autocomplete="off" spellcheck="false" placeholder="Cole o token MCP para abrir o feed" required>
+      </div>
+      <button id="connect-button" type="submit">Conectar ao feed</button>
+      <button class="secondary" id="disconnect-button" type="button">Desconectar</button>
+    </form>
+    <div class="toolbar-note">O token fica apenas na memória desta página e não é salvo no navegador. Atualização automática a cada 3 segundos.</div>
+  </section>
+  <p class="message" id="message" role="status" aria-live="polite">Conecte-se para visualizar as atividades.</p>
+
+  <section class="summary" aria-label="Resumo das atividades">
+    <div class="metric"><span>Em execução</span><strong id="count-running">—</strong></div>
+    <div class="metric"><span>Concluídas</span><strong id="count-succeeded">—</strong></div>
+    <div class="metric"><span>Com falha</span><strong id="count-failed">—</strong></div>
+    <div class="metric"><span>Eventos recentes</span><strong id="count-total">—</strong></div>
+  </section>
+
+  <section class="panel" aria-labelledby="feed-title">
+    <div class="feed-head">
+      <div><h2 id="feed-title">Fluxo de execução</h2><div class="feed-meta" id="feed-scope">Sem conexão</div></div>
+      <div class="feed-meta" id="last-update">—</div>
+    </div>
+    <div class="activity-list" id="activity-list">
+      <div class="empty"><strong>O feed está aguardando conexão</strong>Informe seu token MCP para começar a acompanhar o servidor.</div>
+    </div>
+  </section>
+
+  <div class="footer">
+    <span>Endpoint de observabilidade: <code>/api/atividade</code></span>
+    <span>MCP: <code>/mcp</code> · Health: <code>/health</code></span>
+  </div>
+</div>
+<script>
+(() => {
+  const form = document.getElementById("auth-form");
+  const tokenInput = document.getElementById("access-token");
+  const connectButton = document.getElementById("connect-button");
+  const disconnectButton = document.getElementById("disconnect-button");
+  const message = document.getElementById("message");
+  const activityList = document.getElementById("activity-list");
+  const connectionDot = document.getElementById("connection-dot");
+  const connectionLabel = document.getElementById("connection-label");
+  const feedScope = document.getElementById("feed-scope");
+  const lastUpdate = document.getElementById("last-update");
+  let token = "";
+  let pollHandle = null;
+  let busy = false;
+
+  const byId = (id) => document.getElementById(id);
+  const setMessage = (text, error = false) => {
+    message.textContent = text;
+    message.classList.toggle("error", error);
+  };
+  const setConnection = (connected, label) => {
+    connectionDot.className = "dot" + (connected ? " online" : "");
+    connectionLabel.textContent = label;
+  };
+  const formatDuration = (ms) => {
+    if (ms == null) return "Em andamento";
+    if (ms < 1000) return ms + " ms";
+    if (ms < 60000) return (ms / 1000).toFixed(1) + " s";
+    const minutes = Math.floor(ms / 60000);
+    return minutes + " min " + Math.floor((ms % 60000) / 1000) + " s";
+  };
+  const elapsed = (start) => {
+    const ms = Math.max(0, Date.now() - Date.parse(start));
+    return "iniciada há " + formatDuration(ms);
+  };
+  const clearList = (title, detail) => {
+    activityList.replaceChildren();
+    const empty = document.createElement("div");
+    empty.className = "empty";
+    const strong = document.createElement("strong");
+    strong.textContent = title;
+    const line = document.createElement("div");
+    line.textContent = detail;
+    empty.append(strong, line);
+    activityList.append(empty);
+  };
+  const addText = (parent, tag, className, value) => {
+    const node = document.createElement(tag);
+    node.className = className;
+    node.textContent = value == null ? "" : String(value);
+    parent.append(node);
+    return node;
+  };
+  const render = (payload) => {
+    const items = Array.isArray(payload.atividades) ? payload.atividades : [];
+    const counts = { running: 0, succeeded: 0, failed: 0 };
+    for (const item of items) if (Object.hasOwn(counts, item.status)) counts[item.status] += 1;
+    byId("count-running").textContent = String(counts.running);
+    byId("count-succeeded").textContent = String(counts.succeeded);
+    byId("count-failed").textContent = String(counts.failed);
+    byId("count-total").textContent = String(items.length);
+    feedScope.textContent = payload.compartilhada
+      ? "Visão compartilhada · outras instâncias e clientes MCP"
+      : "Visão local · somente esta instância do servidor";
+    if (!items.length) {
+      clearList("Nenhuma atividade registrada ainda", "As próximas chamadas de ferramentas aparecerão aqui.");
+    } else {
+      activityList.replaceChildren();
+      for (const item of items) {
+        const row = document.createElement("article");
+        row.className = "activity";
+        const icon = addText(row, "div", "activity-icon", item.status === "running" ? "↻" : item.status === "failed" ? "!" : "✓");
+        icon.setAttribute("aria-hidden", "true");
+        const main = document.createElement("div");
+        main.className = "activity-main";
+        addText(main, "div", "activity-title", item.tool_title || item.tool_name || "Ferramenta MCP");
+        addText(main, "div", "activity-sub", (item.tool_name || "ferramenta") + " · " +
+          (item.status === "running" ? elapsed(item.started_at) : formatDuration(item.duration_ms)) +
+          (item.instance_id ? " · instância " + String(item.instance_id).slice(0, 8) : ""));
+        row.append(main);
+        const knownStatus = ["running", "succeeded", "failed"].includes(item.status) ? item.status : "failed";
+        const label = knownStatus === "running" ? "Em execução" : knownStatus === "succeeded" ? "Concluída" : "Falhou";
+        addText(row, "span", "status " + knownStatus, label);
+        activityList.append(row);
+      }
+    }
+    lastUpdate.textContent = "Atualizado " + new Intl.DateTimeFormat("pt-BR", { hour:"2-digit", minute:"2-digit", second:"2-digit" }).format(new Date());
+    setConnection(true, "Feed conectado");
+    setMessage("Monitor ativo. Atualização a cada 3 segundos.");
+  };
+  const poll = async () => {
+    if (!token || busy) return;
+    busy = true;
+    connectButton.disabled = true;
+    try {
+      const response = await fetch("/api/atividade?limit=50", {
+        method: "GET",
+        cache: "no-store",
+        headers: { Authorization: "Bearer " + token, Accept: "application/json" }
+      });
+      if (response.status === 401) {
+        stop();
+        setConnection(false, "Token inválido");
+        setMessage("O servidor rejeitou o token. Confira o token MCP e conecte novamente.", true);
+        return;
+      }
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      render(await response.json());
+    } catch (error) {
+      setConnection(false, "Feed indisponível");
+      setMessage("Não foi possível atualizar o feed. Verifique a conexão e tente novamente.", true);
+    } finally {
+      busy = false;
+      connectButton.disabled = false;
+    }
+  };
+  const stop = () => {
+    if (pollHandle) window.clearInterval(pollHandle);
+    pollHandle = null;
+    token = "";
+  };
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const value = tokenInput.value.trim().replace(/^Bearer\s+/i, "");
+    if (!value) return;
+    stop();
+    token = value;
+    tokenInput.value = "";
+    setMessage("Validando credencial...");
+    await poll();
+    if (token) {
+      pollHandle = window.setInterval(poll, 3000);
+    }
+  });
+  disconnectButton.addEventListener("click", () => {
+    stop();
+    byId("count-running").textContent = "—";
+    byId("count-succeeded").textContent = "—";
+    byId("count-failed").textContent = "—";
+    byId("count-total").textContent = "—";
+    feedScope.textContent = "Sem conexão";
+    lastUpdate.textContent = "—";
+    clearList("Monitor desconectado", "Conecte novamente para acompanhar as atividades.");
+    setConnection(false, "Aguardando conexão");
+    setMessage("Credencial removida da memória da página.");
+  });
+})();
+</script>
 </body>
 </html>
