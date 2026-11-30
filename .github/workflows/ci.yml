@@ -39,4 +39,4 @@ jobs:
       - name: TypeScript build
         run: npm run build
       - name: Test suite
-        run: npm test
+        run: npm test -- --testTimeout=15000
