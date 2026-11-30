@@ -188,7 +188,7 @@
     byId("count-total").textContent = String(items.length);
     feedScope.textContent = payload.compartilhada
       ? "Visão compartilhada · outras instâncias e clientes MCP"
-      : "Visão local · somente esta instância do servidor";
+      : "Fallback local · não inclui chamadas de outras funções ou instâncias";
     if (!items.length) {
       clearList("Nenhuma atividade registrada ainda", "As próximas chamadas de ferramentas aparecerão aqui.");
     } else {
