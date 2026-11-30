@@ -65,7 +65,7 @@ A página inicial abre o monitor de execução. Informe o token MCP para acompan
 
 Para habilitar a visão compartilhada entre instâncias Vercel, aplique `supabase/migrations/005_atividade_mcp.sql` no projeto Supabase e mantenha `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY` configuradas apenas no servidor. A tabela usa RLS, não concede acesso a `anon` nem `authenticated`, e guarda somente nome da ferramenta, estado, horário, duração e identificador da instância — nunca argumentos ou resultados.
 
-Sem a migração ou sem acesso ao banco, o monitor informa que está exibindo apenas a atividade local da instância.
+Sem a migração ou sem acesso ao banco, o monitor informa que está em fallback local. Em produção na Vercel, o endpoint de atividade e o endpoint MCP podem rodar em funções isoladas; portanto, esse fallback não garante que chamadas MCP remotas apareçam no painel. Para preview de uma branch, configure também `SUPABASE_SERVICE_ROLE_KEY` como variável sensível no escopo Preview (restrita à branch `feat/ai-workspace`, se desejado). Nunca use uma chave de serviço no navegador.
 
 ## Rodar localmente
 
