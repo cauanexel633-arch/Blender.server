@@ -1,5 +1,8 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
 import { comOrcamento, limparOrcamento, tempoRestanteMs } from "../src/agentes/orcamento.js";
+import { definirLojaEquipes, LojaMemoriaEquipes } from "../src/equipe/loja.js";
+import { iniciarEquipe, passoEquipe } from "../src/equipe/fluxo.js";
+import { ferramentasBase } from "../src/ferramentas/index.js";
 import { comReserva } from "../src/agentes/provedores.js";
 import { diagnosticarAgentes } from "../src/equipe/diagnostico.js";
 import type { Provedor, Turno } from "../src/agentes/provedores.js";
@@ -68,5 +71,43 @@ describe("diagnóstico dos agentes", () => {
     const r = await diagnosticarAgentes(() => p);
     expect(r.pronto_para_equipe).toBe(false);
     expect(r.resposta_de_texto.erro).toContain("HTTP 404");
+  });
+});
+
+describe("concorrência", () => {
+  it("orçamentos de chamadas concorrentes são isolados", async () => {
+    const [a, b] = await Promise.all([
+      comOrcamento(10_000, async () => {
+        await new Promise((r) => setTimeout(r, 5));
+        return tempoRestanteMs()!;
+      }),
+      comOrcamento(1_000, async () => {
+        await new Promise((r) => setTimeout(r, 5));
+        return tempoRestanteMs()!;
+      }),
+    ]);
+    expect(a).toBeGreaterThan(5_000);
+    expect(b).toBeLessThan(1_000);
+  });
+
+  it("recusa segunda chamada ao mesmo job enquanto a primeira executa", async () => {
+    definirLojaEquipes(undefined);
+    const provedor: any = {
+      nome: "nvidia",
+      modelo: "m",
+      enviar: async (sistema: string) => {
+        if (sistema.includes("interpreta")) return { textos: ["{}"], chamadas: [] };
+        if (sistema.includes("consultor")) {
+          await new Promise((r) => setTimeout(r, 200));
+          return { textos: ["[]"], chamadas: [] };
+        }
+        return { textos: ['{"nota": 9, "motivo": "ok", "correcoes": ""}'], chamadas: [] };
+      },
+    };
+    const deps: any = { provedor: () => provedor, agente: async () => ({ resposta: "" }), ferramentas: () => ferramentasBase, loja: new LojaMemoriaEquipes() };
+    const inicio: any = await iniciarEquipe(deps, "logo simples de cafeteria", "2d");
+    const primeira = passoEquipe(deps, inicio.job_id);
+    await expect(passoEquipe(deps, inicio.job_id)).rejects.toThrow(/já está executando/);
+    await primeira;
   });
 });

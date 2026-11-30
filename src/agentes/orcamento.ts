@@ -1,28 +1,22 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+
 /**
  * Orçamento de tempo da chamada atual de ferramenta. O servidor corta a função em 60 s (plano Hobby),
  * então cada chamada de modelo usa só o tempo que ainda sobra.
+ * Fica num AsyncLocalStorage: chamadas concorrentes na mesma instância não compartilham o orçamento.
  */
-let fimEm: number | null = null;
+const contexto = new AsyncLocalStorage<{ fimEm: number }>();
 
-export function iniciarOrcamento(ms: number): void {
-  fimEm = Date.now() + ms;
-}
+/** Mantido por compatibilidade: o orçamento agora vive só dentro de comOrcamento. */
+export function limparOrcamento(): void {}
 
-export function limparOrcamento(): void {
-  fimEm = null;
-}
-
-/** Milissegundos restantes, ou null quando não há orçamento definido. */
+/** Milissegundos restantes, ou null quando não há orçamento definido nesta chamada. */
 export function tempoRestanteMs(): number | null {
-  return fimEm === null ? null : fimEm - Date.now();
+  const atual = contexto.getStore();
+  return atual ? atual.fimEm - Date.now() : null;
 }
 
-/** Executa com orçamento, sempre limpando no fim. */
-export async function comOrcamento<T>(ms: number, fn: () => Promise<T>): Promise<T> {
-  iniciarOrcamento(ms);
-  try {
-    return await fn();
-  } finally {
-    limparOrcamento();
-  }
+/** Executa fn com orçamento próprio, isolado de outras chamadas. */
+export function comOrcamento<T>(ms: number, fn: () => Promise<T>): Promise<T> {
+  return contexto.run({ fimEm: Date.now() + ms }, fn);
 }

@@ -314,7 +314,22 @@ export async function iniciarEquipe(deps: DepsEquipe, pedido: string, area: Area
   return visaoDoJob(job, "interpretar", "Briefing criado a partir do pedido.");
 }
 
+/** Jobs executando agora nesta instância: uma segunda chamada ao mesmo job é recusada, não corrompe o estado. */
+const emExecucao = new Set<string>();
+
 export async function passoEquipe(deps: DepsEquipe, jobId: string): Promise<ReturnType<typeof visaoDoJob>> {
+  if (emExecucao.has(jobId)) {
+    throw new Error(`job "${jobId}" já está executando uma etapa; aguarde a resposta e chame equipe_passo de novo`);
+  }
+  emExecucao.add(jobId);
+  try {
+    return await executarPasso(deps, jobId);
+  } finally {
+    emExecucao.delete(jobId);
+  }
+}
+
+async function executarPasso(deps: DepsEquipe, jobId: string): Promise<ReturnType<typeof visaoDoJob>> {
   const job = await deps.loja.obter(jobId);
   if (!job) throw new Error(`job "${jobId}" não encontrado`);
   if (job.status !== "em_andamento") return visaoDoJob(job, "nenhuma", "Job já finalizado.");
