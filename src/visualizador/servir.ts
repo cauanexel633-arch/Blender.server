@@ -4,6 +4,7 @@ import { desenhoParaSvg } from "../desenho2d/svg.js";
 import { obterLojaInterfaces } from "../interface/loja.js";
 import { htmlPreview } from "../interface/preview.js";
 import { gerarGlbDaCena } from "../geometria/exportar.js";
+import { baixarExportacao } from "../armazenamento/arquivos.js";
 import { verificarTokenVisualizador, versaoDe, type AlvoVisualizador } from "./token.js";
 import { paginaVisualizador } from "./pagina.js";
 
@@ -59,6 +60,11 @@ export async function estadoVisualizacao(alvo: AlvoVisualizador): Promise<Estado
       objetos: cena.objetos.length,
     };
   }
+  if (alvo.tipo === "modelo") {
+    // O modelo fica no armazenamento: o id é o caminho do arquivo, e o estado não precisa baixá-lo.
+    const nome = alvo.id.split("/").pop() ?? alvo.id;
+    return { tipo: "modelo", id: alvo.id, nome, versao: versaoDe(alvo.id), persistente: true };
+  }
   if (alvo.tipo === "desenho") {
     const loja = obterLojaDesenhos();
     const desenho = await loja.obter(alvo.id);
@@ -100,6 +106,13 @@ export async function estadoVisualizacao(alvo: AlvoVisualizador): Promise<Estado
 export async function responderVisualizador(token: string | null, formato: string | null): Promise<RespostaVisualizador> {
   const alvo = token ? verificarTokenVisualizador(token) : null;
   if (!alvo) return erro(401, "Link inválido ou expirado. Gere um novo com abrir_visualizador.");
+
+  if (formato === "glb" && alvo.tipo === "modelo") {
+    if (!alvo.id.toLowerCase().endsWith(".glb")) return erro(422, "Este modelo não está em GLB, e o visualizador só mostra GLB.");
+    const dados = await baixarExportacao(alvo.id);
+    if (!dados) return erro(404, "Modelo não encontrado. O link pode ter expirado.");
+    return { status: 200, tipoConteudo: "model/gltf-binary", corpo: dados, cabecalhos: CABECALHOS_BASE };
+  }
 
   if (formato === "glb") {
     if (alvo.tipo !== "cena") return erro(400, "GLB só existe para cenas 3D.");

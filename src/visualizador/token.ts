@@ -5,7 +5,7 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
  * Não guarda nada no banco; o link expira sozinho.
  */
 
-export const TIPOS_VISUALIZACAO = ["cena", "desenho", "interface"] as const;
+export const TIPOS_VISUALIZACAO = ["cena", "desenho", "interface", "modelo"] as const;
 export type TipoVisualizacao = (typeof TIPOS_VISUALIZACAO)[number];
 
 export const VALIDADE_VISUALIZADOR_SEG = 2 * 60 * 60;

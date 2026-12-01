@@ -15,6 +15,7 @@ const CHAVE_ID: Record<TipoVisualizacao, string> = {
   cena: "cena_id",
   desenho: "desenho_id",
   interface: "interface_id",
+  modelo: "caminho",
 };
 
 /** Ferramentas de criação que devolvem o link do visualizador ao vivo junto do resultado. */

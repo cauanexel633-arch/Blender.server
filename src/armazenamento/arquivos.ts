@@ -23,6 +23,8 @@ function clienteSupabase(): SupabaseClient | null {
 export interface LinkExportacao {
   url: string;
   expira_em: string;
+  /** Caminho no bucket, usado para gerar o link do visualizador. */
+  caminho: string;
 }
 
 /**
@@ -49,5 +51,15 @@ export async function publicarExportacao(nome: string, dados: Buffer, mime: stri
   return {
     url: link.data.signedUrl,
     expira_em: new Date(Date.now() + VALIDADE_LINK_SEG * 1000).toISOString(),
+    caminho,
   };
+}
+
+/** Lê uma exportação guardada pelo caminho (usado pelo visualizador). Null se não houver armazenamento. */
+export async function baixarExportacao(caminho: string): Promise<Buffer | null> {
+  const db = clienteSupabase();
+  if (!db) return null;
+  const { data, error } = await db.storage.from(BUCKET).download(caminho);
+  if (error || !data) return null;
+  return Buffer.from(await data.arrayBuffer());
 }

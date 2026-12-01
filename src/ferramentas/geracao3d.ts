@@ -11,6 +11,7 @@ import {
 } from "../geracao3d/replicate.js";
 import { escolherMotor, outroMotor, type Motor } from "../geracao3d/selecao.js";
 import { definir, texto } from "./tipos.js";
+import { urlVisualizador } from "../visualizador/token.js";
 
 type Origem = "texto" | Motor;
 
@@ -114,6 +115,7 @@ export const ferramentasGeracao3d = [
           tamanho_bytes: dados.length,
           link: link.url,
           expira_em: link.expira_em,
+          ...(formatoFinal === "glb" ? { visualizador_url: urlVisualizador("modelo", link.caminho) } : {}),
           observacao: formato ? (formato === "glb" ? undefined : `O arquivo saiu em ${formato.toUpperCase()}, não em GLB. A conversão para GLB ainda não foi feita.`) : "Formato não identificado pela URL; o arquivo foi guardado como PLY.",
           licenca: LICENCA.texto,
         });
@@ -146,6 +148,7 @@ export const ferramentasGeracao3d = [
         tamanho_bytes: dados.length,
         link: link.url,
         expira_em: link.expira_em,
+        ...(modelo.formato === "glb" ? { visualizador_url: urlVisualizador("modelo", link.caminho) } : {}),
         observacao: modelo.formato === "glb" ? undefined : `O arquivo saiu em ${modelo.formato.toUpperCase()}, não em GLB. A conversão para GLB ainda não foi feita.`,
         licenca: LICENCA[a.origem],
       });

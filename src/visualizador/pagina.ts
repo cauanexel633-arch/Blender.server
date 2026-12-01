@@ -7,6 +7,7 @@ const ROTULO: Record<EstadoVisualizacao["tipo"], string> = {
   cena: "Cena 3D",
   desenho: "Desenho 2D",
   interface: "Interface",
+  modelo: "Modelo 3D",
 };
 
 /**
