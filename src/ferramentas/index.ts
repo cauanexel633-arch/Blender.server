@@ -3,6 +3,7 @@ import { executarAgente } from "../agentes/agente.js";
 import { ferramentasAnimacao } from "./animacao.js";
 import { ferramentasAnimacao3d } from "./animacao3d.js";
 import { ferramentasAudio } from "./audio.js";
+import { ferramentasGeracao3d } from "./geracao3d.js";
 import { ferramentasCena } from "./cena.js";
 import { ferramentasDesenho } from "./desenho.js";
 import { ferramentasEdicao } from "./edicao.js";
@@ -31,6 +32,7 @@ export const ferramentasBase: Ferramenta[] = [
   ...ferramentasAnimacao,
   ...ferramentasAnimacao3d,
   ...ferramentasAudio,
+  ...ferramentasGeracao3d,
   ...ferramentasModelagem,
   ...ferramentasEdicao,
   ...ferramentasMaterial,
