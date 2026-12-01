@@ -2,7 +2,7 @@
  * Cliente mínimo da API Gradio de Spaces públicos do Hugging Face (gratuitos, com fila e cota).
  * Fluxo: POST em /gradio_api/call/{função} devolve um event_id; depois um GET em
  * /gradio_api/call/{função}/{event_id} lê o resultado em SSE (eventos "complete" ou "error").
- * Arquivos de entrada sobem antes por /gradio_api/upload. HF_TOKEN é opcional: com ele a cota é maior.
+ * Arquivos de entrada vão como URL: o próprio Space baixa a imagem. HF_TOKEN é opcional: com ele a cota é maior.
  */
 
 const TIMEOUT_CHAMADA_MS = 30_000;
@@ -54,23 +54,6 @@ export function interpretarSse(texto: string, base: string): Situacao {
     }
   }
   return { estado: "processando" };
-}
-
-/** Sobe um arquivo para o Space e devolve a referência que a função aceita como entrada. */
-export async function enviarArquivo(base: string, dados: Buffer, mime: string, nome: string): Promise<Record<string, unknown>> {
-  const formulario = new FormData();
-  formulario.append("files", new Blob([new Uint8Array(dados)], { type: mime }), nome);
-  const resposta = await fetch(`${base}/gradio_api/upload`, {
-    method: "POST",
-    headers: cabecalhos(false),
-    body: formulario,
-    signal: AbortSignal.timeout(TIMEOUT_CHAMADA_MS),
-  });
-  const corpo = await resposta.json().catch(() => null);
-  if (!resposta.ok || !Array.isArray(corpo) || typeof corpo[0] !== "string") {
-    throw new Error(`Space gratuito não aceitou o arquivo (${resposta.status})`);
-  }
-  return { path: corpo[0], orig_name: nome, mime_type: mime, meta: { _type: "gradio.FileData" } };
 }
 
 /** Pede uma geração ao Space e devolve o event_id. */

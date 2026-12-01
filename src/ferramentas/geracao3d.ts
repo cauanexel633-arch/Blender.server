@@ -47,8 +47,9 @@ export const ferramentasGeracao3d = [
           proximo_passo: "Chame consultar_modelo_3d_ia com previsao_id e origem='texto' até o status ser concluido.",
         });
       }
-      const imagem = await baixarImagemReferencia(a.imagem_url);
-      const eventId = await iniciarImagemHunyuan(imagem);
+      // Valida o link (https, endereço público, PNG/JPEG); quem baixa a imagem para o modelo é o Space.
+      await baixarImagemReferencia(a.imagem_url);
+      const eventId = await iniciarImagemHunyuan(a.imagem_url);
       return texto({
         previsao_id: eventId,
         origem: "imagem",

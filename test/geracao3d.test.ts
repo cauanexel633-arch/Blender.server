@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { interpretarSse, enviarArquivo, chamarEspaco } from "../src/geracao3d/gradio.js";
+import { interpretarSse, chamarEspaco } from "../src/geracao3d/gradio.js";
 import { baixarImagemReferencia, ipPrivado, verificarHostPublico } from "../src/geracao3d/imagem.js";
 
 const naoResolve = async () => ["8.8.8.8"];
@@ -31,16 +31,7 @@ describe("interpretar resultado SSE do Space", () => {
   });
 });
 
-describe("envio de arquivo e chamada ao Space", () => {
-  it("sobe a imagem e devolve a referência de arquivo do Gradio", async () => {
-    vi.stubGlobal("fetch", async (url: string) => {
-      expect(url).toBe("https://x.hf.space/gradio_api/upload");
-      return new Response(JSON.stringify(["/tmp/gradio/ref.png"]), { headers: { "content-type": "application/json" } });
-    });
-    const ref = await enviarArquivo("https://x.hf.space", Buffer.from([1, 2]), "image/png", "ref.png");
-    expect(ref).toEqual({ path: "/tmp/gradio/ref.png", orig_name: "ref.png", mime_type: "image/png", meta: { _type: "gradio.FileData" } });
-  });
-
+describe("chamada ao Space", () => {
   it("chamada devolve o event_id", async () => {
     vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
       expect(url).toBe("https://x.hf.space/gradio_api/call/gen_pipe");
