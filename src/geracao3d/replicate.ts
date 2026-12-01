@@ -1,24 +1,29 @@
 /**
- * Cliente mínimo da API do Replicate para os motores de imagem → 3D.
- * Usa REPLICATE_API_TOKEN (cabeçalho Authorization). Não guarda nem mostra a chave.
+ * Cliente mínimo da API do Replicate para geração 3D.
+ * Dois caminhos:
+ * - texto → 3D (Shap-E): a partir de um pedido em texto;
+ * - imagem → 3D (TRELLIS ou Hunyuan3D 2.1): a partir de uma imagem de referência.
+ * Usa REPLICATE_API_TOKEN (cabeçalho Authorization). A chave nunca é mostrada.
  *
- * Como a geração leva dezenas de segundos e a Vercel corta funções em 60 s,
- * o trabalho é assíncrono: criarPrevisao devolve um id, e consultarPrevisao é
- * chamada depois até o resultado ficar pronto.
+ * A geração leva dezenas de segundos e a Vercel corta funções em 60 s,
+ * então o trabalho é assíncrono: criar devolve um id, e consultar é chamada depois.
  */
 import type { Motor } from "./selecao.js";
 
 const BASE = "https://api.replicate.com/v1";
 const TIMEOUT_MS = 15_000;
 
-interface ModeloReplicate {
+/** Modelo de texto para 3D. Campo de entrada `prompt` confirmado na documentação. */
+export const MODELO_TEXTO = { dono: "cjwbw", nome: "shap-e" } as const;
+
+interface ModeloImagem {
   dono: string;
   nome: string;
-  /** Campos de entrada do modelo. O TRELLIS usa os valores documentados; o Hunyuan é a suposição a validar. */
-  entrada: (imagemUrl: string) => Record<string, unknown>;
+  /** Campos de entrada. O TRELLIS usa os campos documentados; o Hunyuan é a suposição a validar. */
+  entrada: (imagemDataUri: string) => Record<string, unknown>;
 }
 
-export const MODELOS: Record<Motor, ModeloReplicate> = {
+export const MODELOS_IMAGEM: Record<Motor, ModeloImagem> = {
   trellis: {
     dono: "firtoz",
     nome: "trellis",
@@ -62,7 +67,7 @@ function chave(): string {
 async function pedir(url: string, init: RequestInit): Promise<any> {
   const resposta = await fetch(url, {
     ...init,
-    headers: { Authorization: `Bearer ${chave()}`, "Content-Type": "application/json", ...(init.headers ?? {}) },
+    headers: { Authorization: `Bearer ${chave()}`, "Content-Type": "application/json" },
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   const corpo = await resposta.json().catch(() => ({}));
@@ -82,12 +87,21 @@ function paraPrevisao(corpo: any): Previsao {
   };
 }
 
-/** Cria uma geração no motor escolhido e devolve o id para consultar depois. */
-export async function criarPrevisao(motor: Motor, imagemUrl: string): Promise<Previsao> {
-  const modelo = MODELOS[motor];
+/** Cria uma geração de texto para 3D. */
+export async function criarPrevisaoTexto(prompt: string): Promise<Previsao> {
+  const corpo = await pedir(`${BASE}/models/${MODELO_TEXTO.dono}/${MODELO_TEXTO.nome}/predictions`, {
+    method: "POST",
+    body: JSON.stringify({ input: { prompt } }),
+  });
+  return paraPrevisao(corpo);
+}
+
+/** Cria uma geração de imagem para 3D. A imagem vai como data URI (já baixada e validada). */
+export async function criarPrevisaoImagem(motor: Motor, imagemDataUri: string): Promise<Previsao> {
+  const modelo = MODELOS_IMAGEM[motor];
   const corpo = await pedir(`${BASE}/models/${modelo.dono}/${modelo.nome}/predictions`, {
     method: "POST",
-    body: JSON.stringify({ input: modelo.entrada(imagemUrl) }),
+    body: JSON.stringify({ input: modelo.entrada(imagemDataUri) }),
   });
   return paraPrevisao(corpo);
 }
@@ -98,33 +112,34 @@ export async function consultarPrevisao(id: string): Promise<Previsao> {
   return paraPrevisao(corpo);
 }
 
+const ORDEM_FORMATOS = ["glb", "ply", "obj"] as const;
+export type FormatoModelo = (typeof ORDEM_FORMATOS)[number];
+
 /**
- * Acha o link do arquivo GLB na saída. A saída pode ser um link direto, uma lista
- * ou um objeto com campos; o primeiro link .glb encontrado é usado.
+ * Acha o arquivo do modelo na saída (link direto, lista ou objeto).
+ * Prefere GLB, depois PLY e OBJ, que é a ordem do que o projeto sabe entregar.
  */
-export function linkGlb(saida: unknown): string | null {
-  const visitar = (valor: unknown): string | null => {
-    if (typeof valor === "string") return /^https:\/\/.+\.glb(\?|$)/i.test(valor) ? valor : null;
-    if (Array.isArray(valor)) {
-      for (const item of valor) {
-        const achado = visitar(item);
-        if (achado) return achado;
-      }
-      return null;
+export function linkModelo(saida: unknown): { url: string; formato: FormatoModelo } | null {
+  const urls: string[] = [];
+  const visitar = (valor: unknown): void => {
+    if (typeof valor === "string") {
+      if (/^https:\/\//i.test(valor)) urls.push(valor);
+    } else if (Array.isArray(valor)) {
+      valor.forEach(visitar);
+    } else if (valor && typeof valor === "object") {
+      Object.values(valor).forEach(visitar);
     }
-    if (valor && typeof valor === "object") {
-      for (const item of Object.values(valor)) {
-        const achado = visitar(item);
-        if (achado) return achado;
-      }
-    }
-    return null;
   };
-  return visitar(saida);
+  visitar(saida);
+  for (const formato of ORDEM_FORMATOS) {
+    const url = urls.find((u) => new RegExp(`\\.${formato}(\\?|$)`, "i").test(u));
+    if (url) return { url, formato };
+  }
+  return null;
 }
 
-/** Baixa o GLB (o link do Replicate expira) para guardar no próprio servidor. */
-export async function baixarGlb(url: string, limiteBytes: number): Promise<Buffer> {
+/** Baixa o arquivo gerado (o link do Replicate expira) com limite de tamanho. */
+export async function baixarArquivo(url: string, limiteBytes: number): Promise<Buffer> {
   const resposta = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
   if (!resposta.ok) throw new Error(`Não foi possível baixar o modelo (${resposta.status})`);
   const declarado = Number(resposta.headers.get("content-length") ?? 0);
