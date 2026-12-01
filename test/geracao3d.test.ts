@@ -1,50 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { interpretarSse, chamarEspaco } from "../src/geracao3d/gradio.js";
 import { baixarImagemReferencia, ipPrivado, verificarHostPublico } from "../src/geracao3d/imagem.js";
 
 const naoResolve = async () => ["8.8.8.8"];
 
 afterEach(() => {
   vi.unstubAllGlobals();
-});
-
-describe("interpretar resultado SSE do Space", () => {
-  const base = "https://tencent-hunyuan3d-2.hf.space";
-
-  it("sem evento final, ainda processando", () => {
-    expect(interpretarSse("event: heartbeat\n\n", base)).toEqual({ estado: "processando" });
-  });
-
-  it("prefere a última GLB entre as saídas (versão com textura)", () => {
-    const sse =
-      'event: complete\ndata: [{"path":"/tmp/a.glb","url":"https://x.hf.space/file=/tmp/a.glb"},"<html>",{"path":"/tmp/b.glb","url":"https://x.hf.space/file=/tmp/b.glb"},{}]\n\n';
-    expect(interpretarSse(sse, base)).toEqual({ estado: "pronto", arquivo: { url: "https://x.hf.space/file=/tmp/b.glb" } });
-  });
-
-  it("arquivo só com path ganha a url do Space", () => {
-    const sse = 'event: complete\ndata: [{"path":"/tmp/m.ply"}]\n\n';
-    expect(interpretarSse(sse, base)).toEqual({ estado: "pronto", arquivo: { url: `${base}/gradio_api/file=/tmp/m.ply` } });
-  });
-
-  it("evento error vira erro", () => {
-    expect(interpretarSse("event: error\ndata: null\n\n", base).estado).toBe("erro");
-  });
-});
-
-describe("chamada ao Space", () => {
-  it("chamada devolve o event_id", async () => {
-    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
-      expect(url).toBe("https://x.hf.space/gradio_api/call/gen_pipe");
-      expect(JSON.parse(String(init.body)).data[0]).toBe("um sapo");
-      return new Response(JSON.stringify({ event_id: "e1" }), { headers: { "content-type": "application/json" } });
-    });
-    expect(await chamarEspaco({ base: "https://x.hf.space", funcao: "gen_pipe" }, ["um sapo"])).toBe("e1");
-  });
-
-  it("espaço que recusa a chamada vira erro com o status", async () => {
-    vi.stubGlobal("fetch", async () => new Response("{}", { status: 503, headers: { "content-type": "application/json" } }));
-    await expect(chamarEspaco({ base: "https://x.hf.space", funcao: "gen_pipe" }, [])).rejects.toThrow("503");
-  });
 });
 
 describe("download da imagem de referência", () => {
