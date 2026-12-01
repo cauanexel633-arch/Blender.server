@@ -5,6 +5,7 @@ import { obterLojaEquipes } from "../equipe/loja.js";
 import { iniciarEquipe, passoEquipe, pesquisarParaSugestao, type DepsEquipe } from "../equipe/fluxo.js";
 import { diagnosticarAgentes } from "../equipe/diagnostico.js";
 import { comOrcamento } from "../agentes/orcamento.js";
+import { habilidadesAprendidas } from "../aluno/producao.js";
 import { definir, texto, type Ferramenta } from "./tipos.js";
 
 /** Equipe de criação: interpretação, sugestões, modelagem, cores, texturas e 3 avaliadores. */
@@ -15,6 +16,7 @@ export function criarFerramentasEquipe(ferramentas: () => Ferramenta[]): Ferrame
     ferramentas,
     loja: obterLojaEquipes(),
     pesquisar: pesquisarParaSugestao,
+    habilidades: () => habilidadesAprendidas(),
   });
 
   return [

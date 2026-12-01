@@ -93,6 +93,8 @@ export interface DepsEquipe {
   ferramentas: () => Ferramenta[];
   loja: LojaEquipes;
   pesquisar?: (sugestao: Sugestao) => Promise<ItemBiblioteca[]>;
+  /** Habilidades aprendidas pelo aluno de modelagem; usadas na modelagem 3D. Vazio se não houver. */
+  habilidades?: () => Promise<string>;
 }
 
 /* ------------------------------ utilitários ------------------------------ */
@@ -257,10 +259,13 @@ async function rodarAgenteDeEtapa(deps: DepsEquipe, job: JobEquipe, etapa: "mode
       : etapa === "cores"
         ? "Você é o agente de CORES. Aplique a paleta e as cores do briefing, com contraste e harmonia."
         : "Você é o agente de TEXTURAS. Aplique materiais e texturas que combinem com o estilo do briefing.";
+  const aprendidas =
+    etapa === "modelar" && job.area === "3d" && deps.habilidades ? await deps.habilidades().catch(() => "") : "";
   const instrucao =
     `${papel}\n\nTrabalhe no objeto "${job.objeto_id}" (${config.chaveId}). Use as ferramentas disponíveis.\n\n` +
     `PEDIDO: ${job.pedido}\nBRIEFING: ${JSON.stringify(job.briefing)}\n\n` +
     `SUGESTÕES E COMO CRIAR:\n${resumoSugestoes(job)}\n` +
+    (aprendidas ? `\nHABILIDADES APRENDIDAS (aplique quando couberem):\n${aprendidas}\n` : "") +
     (job.feedback ? `\nCORREÇÕES DA AVALIAÇÃO ANTERIOR (faça-as):\n${job.feedback}\n` : "") +
     `\nREGRAS: faça as criações direto, com as ferramentas de criação. Comece criando; não faça consultas antes de criar (obter, inspecionar), e depois no máximo uma. ` +
     (job.area === "2d" ? `Desenhe de fato com adicionar_pixelart ou adicionar_forma: responder só com texto não cria nada. ` : "") +

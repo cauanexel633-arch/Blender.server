@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { AREAS, HABILIDADES, textoDaArea } from "../habilidades/areas.js";
+import { habilidadesAprendidas } from "../aluno/producao.js";
 import { definir, texto } from "./tipos.js";
 
 export const ferramentasHabilidades = [
@@ -19,7 +20,13 @@ export const ferramentasHabilidades = [
           aviso: "Chame de novo com a área do trabalho para ver o guia completo.",
         });
       }
-      return texto(textoDaArea(area));
+      const guia = textoDaArea(area);
+      if (area === "modelagem3d") {
+        // Habilidades que o aluno de modelagem criou e validou com melhora de nota.
+        const aprendidas = await habilidadesAprendidas().catch(() => "");
+        if (aprendidas) return texto(`${guia}\n\nHABILIDADES APRENDIDAS (validadas pelo aluno, com melhora de nota):\n${aprendidas}`);
+      }
+      return texto(guia);
     },
   }),
 ];

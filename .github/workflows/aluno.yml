@@ -1,0 +1,23 @@
+name: aluno-modelagem3d
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: aluno-modelagem3d
+  cancel-in-progress: false
+
+jobs:
+  passo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Executa um passo do aluno no servidor
+        env:
+          ALUNO_TOKEN: ${{ secrets.ALUNO_TOKEN }}
+        run: |
+          curl -sS --fail-with-body --max-time 120 -X POST \
+            -H "X-Aluno-Token: $ALUNO_TOKEN" \
+            https://bender-3d-mcp.vercel.app/aluno

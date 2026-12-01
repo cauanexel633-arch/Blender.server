@@ -12,6 +12,11 @@
     "api/viewer.ts": {
       "maxDuration": 30,
       "memory": 1024
+    },
+    "api/aluno.ts": {
+      "maxDuration": 60,
+      "memory": 2048,
+      "includeFiles": "node_modules/{@sparticuz/chromium/bin,three/build,three/examples/jsm}/**"
     }
   },
   "rewrites": [
@@ -26,6 +31,10 @@
     {
       "source": "/viewer",
       "destination": "/api/viewer"
+    },
+    {
+      "source": "/aluno",
+      "destination": "/api/aluno"
     },
     {
       "source": "/.well-known/oauth-protected-resource",
