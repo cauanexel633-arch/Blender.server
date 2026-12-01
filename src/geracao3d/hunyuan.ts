@@ -7,7 +7,7 @@
 import { chamarEspaco, type Espaco } from "./gradio.js";
 
 export const ESPACO_TEXTO: Espaco = { base: "https://tencent-hunyuan3d-1.hf.space", funcao: "gen_pipe" };
-export const ESPACO_IMAGEM: Espaco = { base: "https://tencent-hunyuan3d-2.hf.space", funcao: "generation_all" };
+export const ESPACO_IMAGEM: Espaco = { base: "https://tencent-hunyuan3d-2.hf.space", funcao: "shape_generation" };
 
 /** Texto para 3D. Campos: texto, remover fundo, sementes/passos, cor, bake, render, faces, forçar, frente, outras vistas, alinhamento. */
 export function iniciarTextoHunyuan(pedido: string): Promise<string> {
