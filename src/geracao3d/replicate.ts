@@ -13,12 +13,6 @@ import type { Motor } from "./selecao.js";
 const BASE = "https://api.replicate.com/v1";
 const TIMEOUT_MS = 15_000;
 
-/** Modelo de texto para 3D. Campo de entrada `prompt` confirmado na documentação. */
-export const MODELO_TEXTO = {
-  nome: "cjwbw/shap-e",
-  versao: "abfc30dc09f51fe27602185f313860c32d501e7a4af6c5a23872eae80e651cb8",
-} as const;
-
 interface ModeloImagem {
   nome: string;
   /** Modelos da comunidade só aceitam criação pelo id da versão. */
@@ -89,15 +83,6 @@ function paraPrevisao(corpo: any): Previsao {
     saida: corpo.output ?? null,
     erro: typeof corpo.error === "string" ? corpo.error : null,
   };
-}
-
-/** Cria uma geração de texto para 3D. */
-export async function criarPrevisaoTexto(prompt: string): Promise<Previsao> {
-  const corpo = await pedir(`${BASE}/predictions`, {
-    method: "POST",
-    body: JSON.stringify({ version: MODELO_TEXTO.versao, input: { prompt } }),
-  });
-  return paraPrevisao(corpo);
 }
 
 /** Cria uma geração de imagem para 3D. A imagem vai como data URI (já baixada e validada). */

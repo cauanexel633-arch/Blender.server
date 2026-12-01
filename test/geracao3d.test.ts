@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { escolherMotor, outroMotor } from "../src/geracao3d/selecao.js";
-import { criarPrevisaoImagem, criarPrevisaoTexto, consultarPrevisao, linkModelo } from "../src/geracao3d/replicate.js";
+import { criarPrevisaoImagem, consultarPrevisao, linkModelo } from "../src/geracao3d/replicate.js";
+import { interpretarSse } from "../src/geracao3d/gradio.js";
 import { baixarImagemReferencia, ipPrivado, verificarHostPublico } from "../src/geracao3d/imagem.js";
 
 const json = (corpo: unknown, status = 200) =>
@@ -38,20 +39,6 @@ describe("cliente Replicate", () => {
     delete process.env.REPLICATE_API_TOKEN;
   });
 
-  it("texto vai para o Shap-E com o prompt", async () => {
-    let pedido: { url: string; init: RequestInit } | null = null;
-    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
-      pedido = { url, init };
-      return json({ id: "t1", status: "starting", output: null });
-    });
-    const previsao = await criarPrevisaoTexto("um sapo verde");
-    expect(previsao.id).toBe("t1");
-    expect(pedido!.url).toBe("https://api.replicate.com/v1/predictions");
-    expect(JSON.parse(String(pedido!.init.body)).version).toMatch(/^[0-9a-f]{64}$/);
-    expect((pedido!.init.headers as Record<string, string>).Authorization).toBe("Bearer token-de-teste");
-    expect(JSON.parse(String(pedido!.init.body)).input).toEqual({ prompt: "um sapo verde" });
-  });
-
   it("imagem vai para o modelo escolhido com a imagem no input", async () => {
     let corpoEnviado: any = null;
     let urlChamada = "";
@@ -77,14 +64,14 @@ describe("cliente Replicate", () => {
 
   it("erro do Replicate aparece na mensagem", async () => {
     vi.stubGlobal("fetch", async () => json({ detail: "modelo indisponível" }, 503));
-    await expect(criarPrevisaoTexto("sapo")).rejects.toThrow("Replicate 503: modelo indisponível");
+    await expect(criarPrevisaoImagem("trellis", "data:image/png;base64,AA")).rejects.toThrow("Replicate 503: modelo indisponível");
   });
 
   it("sem token, falha antes de chamar a rede", async () => {
     delete process.env.REPLICATE_API_TOKEN;
     const chamada = vi.fn();
     vi.stubGlobal("fetch", chamada);
-    await expect(criarPrevisaoTexto("sapo")).rejects.toThrow("REPLICATE_API_TOKEN");
+    await expect(criarPrevisaoImagem("trellis", "data:image/png;base64,AA")).rejects.toThrow("REPLICATE_API_TOKEN");
     expect(chamada).not.toHaveBeenCalled();
   });
 });
@@ -147,5 +134,23 @@ describe("download da imagem de referência", () => {
     );
     await expect(baixarImagemReferencia("https://exemplo.com/a.jpg", naoResolve)).rejects.toThrow("8 MB");
     vi.unstubAllGlobals();
+  });
+});
+
+describe("interpretar resultado SSE do Space", () => {
+  const base = "https://hysts-shap-e.hf.space";
+  it("sem evento final, ainda processando", () => {
+    expect(interpretarSse("event: heartbeat\n\n", base)).toEqual({ estado: "processando" });
+  });
+  it("evento complete com arquivo com url", () => {
+    const sse = 'event: complete\ndata: [{"path":"/tmp/m.ply","url":"https://hysts-shap-e.hf.space/file=/tmp/m.ply"}]\n\n';
+    expect(interpretarSse(sse, base)).toEqual({ estado: "pronto", arquivo: { url: "https://hysts-shap-e.hf.space/file=/tmp/m.ply" } });
+  });
+  it("arquivo só com path ganha a url do Space", () => {
+    const sse = 'event: complete\ndata: [{"path":"/tmp/m.glb"}]\n\n';
+    expect(interpretarSse(sse, base)).toEqual({ estado: "pronto", arquivo: { url: "https://hysts-shap-e.hf.space/gradio_api/file=/tmp/m.glb" } });
+  });
+  it("evento error vira erro", () => {
+    expect(interpretarSse("event: error\ndata: null\n\n", base).estado).toBe("erro");
   });
 });
