@@ -46,7 +46,8 @@ describe("cliente Replicate", () => {
     });
     const previsao = await criarPrevisaoTexto("um sapo verde");
     expect(previsao.id).toBe("t1");
-    expect(pedido!.url).toBe("https://api.replicate.com/v1/models/cjwbw/shap-e/predictions");
+    expect(pedido!.url).toBe("https://api.replicate.com/v1/predictions");
+    expect(JSON.parse(String(pedido!.init.body)).version).toMatch(/^[0-9a-f]{64}$/);
     expect((pedido!.init.headers as Record<string, string>).Authorization).toBe("Bearer token-de-teste");
     expect(JSON.parse(String(pedido!.init.body)).input).toEqual({ prompt: "um sapo verde" });
   });
@@ -60,7 +61,8 @@ describe("cliente Replicate", () => {
       return json({ id: "i1", status: "starting", output: null });
     });
     await criarPrevisaoImagem("trellis", "data:image/png;base64,AAAA");
-    expect(urlChamada).toBe("https://api.replicate.com/v1/models/firtoz/trellis/predictions");
+    expect(urlChamada).toBe("https://api.replicate.com/v1/predictions");
+    expect(corpoEnviado.version).toMatch(/^[0-9a-f]{64}$/);
     expect(corpoEnviado.input.image).toBe("data:image/png;base64,AAAA");
     expect(corpoEnviado.input.texture_size).toBe(1024);
   });

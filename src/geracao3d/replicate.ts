@@ -14,19 +14,23 @@ const BASE = "https://api.replicate.com/v1";
 const TIMEOUT_MS = 15_000;
 
 /** Modelo de texto para 3D. Campo de entrada `prompt` confirmado na documentação. */
-export const MODELO_TEXTO = { dono: "cjwbw", nome: "shap-e" } as const;
+export const MODELO_TEXTO = {
+  nome: "cjwbw/shap-e",
+  versao: "abfc30dc09f51fe27602185f313860c32d501e7a4af6c5a23872eae80e651cb8",
+} as const;
 
 interface ModeloImagem {
-  dono: string;
   nome: string;
+  /** Modelos da comunidade só aceitam criação pelo id da versão. */
+  versao: string;
   /** Campos de entrada. O TRELLIS usa os campos documentados; o Hunyuan é a suposição a validar. */
   entrada: (imagemDataUri: string) => Record<string, unknown>;
 }
 
 export const MODELOS_IMAGEM: Record<Motor, ModeloImagem> = {
   trellis: {
-    dono: "firtoz",
-    nome: "trellis",
+    nome: "firtoz/trellis",
+    versao: "e8f6c45206993f297372f5436b90350817bd9b4a0d52d2a76df50c1c8afa2b3c",
     entrada: (imagem) => ({
       image: imagem,
       seed: 0,
@@ -43,8 +47,8 @@ export const MODELOS_IMAGEM: Record<Motor, ModeloImagem> = {
     }),
   },
   hunyuan: {
-    dono: "ndreca",
-    nome: "hunyuan3d-2.1",
+    nome: "ndreca/hunyuan3d-2.1",
+    versao: "1e4b5ad0343fd1ec8cfbf8c2a7f21a0c0c54f2dc9d115942893540bd965742e6",
     entrada: (imagem) => ({ image: imagem }),
   },
 };
@@ -89,9 +93,9 @@ function paraPrevisao(corpo: any): Previsao {
 
 /** Cria uma geração de texto para 3D. */
 export async function criarPrevisaoTexto(prompt: string): Promise<Previsao> {
-  const corpo = await pedir(`${BASE}/models/${MODELO_TEXTO.dono}/${MODELO_TEXTO.nome}/predictions`, {
+  const corpo = await pedir(`${BASE}/predictions`, {
     method: "POST",
-    body: JSON.stringify({ input: { prompt } }),
+    body: JSON.stringify({ version: MODELO_TEXTO.versao, input: { prompt } }),
   });
   return paraPrevisao(corpo);
 }
@@ -99,9 +103,9 @@ export async function criarPrevisaoTexto(prompt: string): Promise<Previsao> {
 /** Cria uma geração de imagem para 3D. A imagem vai como data URI (já baixada e validada). */
 export async function criarPrevisaoImagem(motor: Motor, imagemDataUri: string): Promise<Previsao> {
   const modelo = MODELOS_IMAGEM[motor];
-  const corpo = await pedir(`${BASE}/models/${modelo.dono}/${modelo.nome}/predictions`, {
+  const corpo = await pedir(`${BASE}/predictions`, {
     method: "POST",
-    body: JSON.stringify({ input: modelo.entrada(imagemDataUri) }),
+    body: JSON.stringify({ version: modelo.versao, input: modelo.entrada(imagemDataUri) }),
   });
   return paraPrevisao(corpo);
 }
