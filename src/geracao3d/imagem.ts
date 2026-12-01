@@ -41,7 +41,12 @@ export async function verificarHostPublico(host: string, buscar: BuscarIps = bus
   if (ips.length === 0 || ips.some(ipPrivado)) throw new Error("a imagem precisa estar em um endereço público");
 }
 
-/** Baixa a imagem e devolve data URI (base64), no formato que o modelo de imagem aceita. */
+const MAX_REDIRECIONAMENTOS = 3;
+
+/**
+ * Baixa a imagem e devolve data URI (base64), no formato que o modelo de imagem aceita.
+ * Redirecionamentos são seguidos à mão: cada destino passa de novo pelas mesmas regras (https, endereço público).
+ */
 export async function baixarImagemReferencia(urlTexto: string, buscar?: BuscarIps): Promise<string> {
   let url: URL;
   try {
@@ -49,10 +54,21 @@ export async function baixarImagemReferencia(urlTexto: string, buscar?: BuscarIp
   } catch {
     throw new Error("link de imagem inválido");
   }
-  if (url.protocol !== "https:") throw new Error("o link da imagem precisa ser https");
-  await verificarHostPublico(url.hostname, buscar);
 
-  const resposta = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(TIMEOUT_MS) });
+  let resposta: Response | null = null;
+  for (let salto = 0; salto <= MAX_REDIRECIONAMENTOS; salto++) {
+    if (url.protocol !== "https:") throw new Error("o link da imagem precisa ser https");
+    await verificarHostPublico(url.hostname, buscar);
+    resposta = await fetch(url, { redirect: "manual", signal: AbortSignal.timeout(TIMEOUT_MS) });
+    const destino = resposta.headers.get("location");
+    if (resposta.status >= 300 && resposta.status < 400 && destino) {
+      if (salto === MAX_REDIRECIONAMENTOS) throw new Error("redirecionamentos demais");
+      url = new URL(destino, url);
+      continue;
+    }
+    break;
+  }
+  if (!resposta) throw new Error("não foi possível baixar a imagem");
   if (!resposta.ok) throw new Error(`Não foi possível baixar a imagem (${resposta.status})`);
 
   const tipo = (resposta.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();

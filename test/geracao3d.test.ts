@@ -86,6 +86,23 @@ describe("download da imagem de referência", () => {
     expect(uri).toBe("data:image/png;base64," + Buffer.from([137, 80, 78, 71]).toString("base64"));
   });
 
+  it("segue redirecionamento para outro https público", async () => {
+    let chamadas = 0;
+    vi.stubGlobal("fetch", async (u: string | URL) => {
+      chamadas++;
+      if (chamadas === 1) return new Response(null, { status: 302, headers: { location: "https://cdn.exemplo.com/a.png" } });
+      expect(String(u)).toBe("https://cdn.exemplo.com/a.png");
+      return new Response(new Uint8Array([1]), { headers: { "content-type": "image/png" } });
+    });
+    const uri = await baixarImagemReferencia("https://exemplo.com/a.png", naoResolve);
+    expect(uri.startsWith("data:image/png;base64,")).toBe(true);
+  });
+
+  it("recusa redirecionamento para endereço interno", async () => {
+    vi.stubGlobal("fetch", async () => new Response(null, { status: 302, headers: { location: "http://10.0.0.5/x.png" } }));
+    await expect(baixarImagemReferencia("https://exemplo.com/a.png", naoResolve)).rejects.toThrow("https");
+  });
+
   it("recusa formato que não é PNG nem JPEG", async () => {
     vi.stubGlobal("fetch", async () => new Response("<html>", { headers: { "content-type": "text/html" } }));
     await expect(baixarImagemReferencia("https://exemplo.com/a.html", naoResolve)).rejects.toThrow("PNG ou JPEG");
