@@ -43,7 +43,7 @@ describe("reserva entre provedores", () => {
 
   it("não troca de provedor quando falta tempo", async () => {
     const principal = provedorDe(async () => {
-      throw new Error("tempo da chamada esgotado; chame equipe_passo de novo para continuar");
+      throw new Error("tempo da chamada esgotado; chame de novo para continuar");
     });
     const reserva = provedorDe(async () => ({ textos: ["não deveria"], chamadas: [] }), "openrouter");
     await expect(comReserva(principal, reserva).enviar("s", [], "i", [])).rejects.toThrow(/tempo da chamada/);

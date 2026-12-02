@@ -29,7 +29,7 @@ function esquemaDe(f: Ferramenta): Record<string, unknown> {
   return esquema;
 }
 
-export const ERRO_SEM_TEMPO = "tempo da chamada esgotado; chame equipe_passo de novo para continuar";
+export const ERRO_SEM_TEMPO = "tempo da chamada esgotado; chame de novo para continuar";
 
 async function postarJson(url: string, cabecalhos: Record<string, string>, corpo: unknown, rotulo: string): Promise<any> {
   const restante = tempoRestanteMs();
