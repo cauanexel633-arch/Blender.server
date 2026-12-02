@@ -1,6 +1,18 @@
 import { z } from "zod";
 import { AREAS, HABILIDADES, textoDaArea } from "../habilidades/areas.js";
 import { habilidadesAprendidas } from "../aluno/producao.js";
+import { textoKit } from "../habilidades/kit.js";
+import type { AreaBanco } from "../habilidades/banco.js";
+
+/** Área do guia nativo → área do banco de skills (Skills-Modelagem). */
+const MAPA_KIT: Record<string, AreaBanco> = {
+  modelagem3d: "3d",
+  animacao3d: "3d",
+  desenho2d: "2d",
+  pixelart: "2d",
+  interface: "interface",
+  vfx: "vfx",
+};
 import { definir, texto } from "./tipos.js";
 
 export const ferramentasHabilidades = [
@@ -20,7 +32,9 @@ export const ferramentasHabilidades = [
           aviso: "Chame de novo com a área do trabalho para ver o guia completo.",
         });
       }
-      const guia = textoDaArea(area);
+      // Primeiro o kit de referência da área (Skills-Modelagem), depois o guia nativo.
+      const kit = textoKit(MAPA_KIT[area] ?? "geral");
+      const guia = [kit, textoDaArea(area)].filter(Boolean).join("\n\n");
       if (area === "modelagem3d") {
         // Habilidades que o aluno de modelagem criou e validou com melhora de nota.
         const aprendidas = await habilidadesAprendidas().catch(() => "");

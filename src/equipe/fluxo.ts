@@ -6,6 +6,7 @@ import { urlVisualizador, type TipoVisualizacao } from "../visualizador/token.js
 import type { LojaEquipes } from "./loja.js";
 import { tempoRestanteMs } from "../agentes/orcamento.js";
 import { buscarIcones, buscarPolyHaven, type ItemBiblioteca } from "../biblioteca/buscar.js";
+import { textoKit } from "../habilidades/kit.js";
 
 export type Area = "3d" | "2d" | "interface";
 export const MAX_TENTATIVAS = 3;
@@ -261,8 +262,11 @@ async function rodarAgenteDeEtapa(deps: DepsEquipe, job: JobEquipe, etapa: "mode
         : "Você é o agente de TEXTURAS. Aplique materiais e texturas que combinem com o estilo do briefing.";
   const aprendidas =
     etapa === "modelar" && job.area === "3d" && deps.habilidades ? await deps.habilidades().catch(() => "") : "";
+  const kit = textoKit(job.area);
   const instrucao =
-    `${papel}\n\nTrabalhe no objeto "${job.objeto_id}" (${config.chaveId}). Use as ferramentas disponíveis.\n\n` +
+    `${papel}\n\n` +
+    (kit ? `${kit}\n\n` : "") +
+    `Trabalhe no objeto "${job.objeto_id}" (${config.chaveId}). Use as ferramentas disponíveis.\n\n` +
     `PEDIDO: ${job.pedido}\nBRIEFING: ${JSON.stringify(job.briefing)}\n\n` +
     `SUGESTÕES E COMO CRIAR:\n${resumoSugestoes(job)}\n` +
     (aprendidas ? `\nHABILIDADES APRENDIDAS (aplique quando couberem):\n${aprendidas}\n` : "") +

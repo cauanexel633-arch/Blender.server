@@ -9,6 +9,7 @@
  */
 
 import type { Ferramenta } from "../ferramentas/tipos.js";
+import { textoKit } from "../habilidades/kit.js";
 
 export const NOTA_ALVO = 10;
 export const MAX_RODADAS = 6;
@@ -259,7 +260,9 @@ async function modelarCena(deps: DepsAluno, cena: string, pedido: string, instru
 }
 
 function instrucaoModelar(pedido: string, cena: string, estudo: string, habilidades: string): string {
+  const kit = textoKit("3d");
   return (
+    (kit ? `${kit}\n\n` : "") +
     `Você é um modelador 3D. Modele: ${pedido}.\n` +
     `Use SOMENTE a cena cena_id="${cena}" em todas as ferramentas.\n` +
     `Siga estas habilidades aprendidas:\n${habilidades}\n` +
