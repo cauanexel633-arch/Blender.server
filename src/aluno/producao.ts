@@ -106,6 +106,10 @@ export function criarDepsAluno(ferramentas: () => Ferramenta[]): DepsAluno {
       if (typeof dados.cena_id !== "string") throw new Error("criar_cena não devolveu cena_id");
       return dados.cena_id;
     },
+    cenaTemObjetos: async (cenaId) => {
+      const dados = JSON.parse(textoDo(await achar("inspecionar_cena").executar({ cena_id: cenaId })));
+      return Number(dados.objetos_visiveis) > 0;
+    },
     avaliar: (cenaId, pedido) => avaliarCena(cenaId, pedido, achar("renderizar_cena")),
     criarHabilidade,
     agora: () => new Date().toISOString(),

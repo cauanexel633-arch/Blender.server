@@ -17,6 +17,7 @@ function depsFalsas(notas: number[], candidatas: ({ titulo: string; texto: strin
     ferramentasDeEstudo: () => [],
     ferramentasDeModelagem: () => [],
     criarCena: async (nome) => `cena-${++contadorCena}-${nome.length}`,
+    cenaTemObjetos: async () => true,
     avaliar: async (): Promise<Avaliacao3d> => {
       const nota = notasRestantes.shift();
       if (nota === undefined) throw new Error("sem nota na fila");
@@ -91,6 +92,15 @@ describe("aluno de modelagem 3D", () => {
     const depois = await passoAluno(deps, ligar(estadoInicial("aluno", AGORA), AGORA));
     expect(depois.fase).toBe("modelar_base");
     expect(depois.estudo).toBe("estudo de teste");
+  });
+
+  it("cena que fica vazia não é avaliada e conta como rodada perdida até o limite", async () => {
+    const { deps } = depsFalsas([], []);
+    const vazias = { ...deps, cenaTemObjetos: async () => false };
+    const estado = await rodarAte(vazias, ligar(estadoInicial("aluno", AGORA), AGORA));
+    expect(estado.status).toBe("limite_de_rodadas");
+    expect(estado.melhor_nota).toBe(0);
+    expect(estado.historico.some((h) => h.acao.includes("cena ficou vazia"))).toBe(true);
   });
 
   it("desligar para o aluno e mantém as habilidades", async () => {

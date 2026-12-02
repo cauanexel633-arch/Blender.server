@@ -11,6 +11,7 @@ function depsSimples(): DepsAluno {
     ferramentasDeEstudo: () => [],
     ferramentasDeModelagem: () => [],
     criarCena: async () => "cena-1",
+    cenaTemObjetos: async () => true,
     avaliar: async () => ({ nota: 10, erros: [], melhorias: [] }),
     criarHabilidade: async () => null,
     agora: () => AGORA,

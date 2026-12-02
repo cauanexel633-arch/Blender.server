@@ -76,6 +76,8 @@ export interface DepsAluno {
   ferramentasDeEstudo(): Ferramenta[];
   ferramentasDeModelagem(): Ferramenta[];
   criarCena(nome: string): Promise<string>;
+  /** Confere se a cena tem pelo menos um objeto visível (sem isso, a renderização falha). */
+  cenaTemObjetos(cenaId: string): Promise<boolean>;
   avaliar(cenaId: string, pedido: string): Promise<Avaliacao3d>;
   criarHabilidade(erros: string[], melhorias: string[], estudo: string): Promise<{ titulo: string; texto: string } | null>;
   agora(): string;
@@ -172,11 +174,8 @@ export async function passoAluno(deps: DepsAluno, estado: EstadoAluno): Promise<
 
     case "modelar_base": {
       const cena = await deps.criarCena(`${ex.titulo} (rodada ${estado.rodada})`);
-      await deps.agente({
-        instrucao: instrucaoModelar(ex.pedido, cena, estado.estudo, habilidadesAtivas(estado)),
-        ferramentas: deps.ferramentasDeModelagem(),
-        maxPassos: 8,
-      });
+      const modelou = await modelarCena(deps, cena, ex.pedido, instrucaoModelar(ex.pedido, cena, estado.estudo, habilidadesAtivas(estado)));
+      if (!modelou) return rodadaPerdida(estado, agora, {});
       const proximo = { ...estado, objeto_id: cena, fase: "avaliar_base" as Fase };
       return registrar(proximo, "modelar_base", "modelou a base", agora);
     }
@@ -204,11 +203,8 @@ export async function passoAluno(deps: DepsAluno, estado: EstadoAluno): Promise<
     case "modelar_teste": {
       const cena = await deps.criarCena(`${ex.titulo} (teste rodada ${estado.rodada})`);
       const habilidades = [...habilidadesAtivas(estado).split("\n").filter((l) => l !== "(nenhuma ainda)"), `- ${estado.candidata!.titulo}: ${estado.candidata!.texto}`];
-      await deps.agente({
-        instrucao: instrucaoModelar(ex.pedido, cena, estado.estudo, habilidades.join("\n")),
-        ferramentas: deps.ferramentasDeModelagem(),
-        maxPassos: 8,
-      });
+      const modelou = await modelarCena(deps, cena, ex.pedido, instrucaoModelar(ex.pedido, cena, estado.estudo, habilidades.join("\n")));
+      if (!modelou) return rodadaPerdida(estado, agora, { candidata: null, fase: "criar_habilidade" });
       const proximo = { ...estado, objeto_teste_id: cena, fase: "avaliar_teste" as Fase };
       return registrar(proximo, "modelar_teste", "modelou com a habilidade candidata", agora);
     }
@@ -240,6 +236,26 @@ export async function passoAluno(deps: DepsAluno, estado: EstadoAluno): Promise<
       return com;
     }
   }
+}
+
+/** Rodada que não gerou modelo: conta como tentativa perdida, sem avaliar nem gravar habilidade. */
+function rodadaPerdida(estado: EstadoAluno, agora: string, extra: Partial<EstadoAluno>): EstadoAluno {
+  const perdida = registrar({ ...estado, ...extra, rodada: estado.rodada + 1 }, estado.fase, "cena ficou vazia; rodada perdida", agora);
+  return perdida.rodada > MAX_RODADAS ? encerrarSemNota(perdida, agora) : perdida;
+}
+
+/** Modela na cena. Se ela ficar sem objetos, tenta de novo com instrução curta. Devolve false se continuar vazia. */
+async function modelarCena(deps: DepsAluno, cena: string, pedido: string, instrucao: string): Promise<boolean> {
+  await deps.agente({ instrucao, ferramentas: deps.ferramentasDeModelagem(), maxPassos: 8 });
+  if (await deps.cenaTemObjetos(cena)) return true;
+  await deps.agente({
+    instrucao:
+      `Continue na cena cena_id="${cena}". NÃO faça consultas. Crie agora as formas com criar_primitiva, criar_revolucao ou criar_extrusao: ${pedido}. ` +
+      'Ao terminar, responda "pronto" e uma frase.',
+    ferramentas: deps.ferramentasDeModelagem(),
+    maxPassos: 8,
+  });
+  return deps.cenaTemObjetos(cena);
 }
 
 function instrucaoModelar(pedido: string, cena: string, estudo: string, habilidades: string): string {
