@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { LojaMemoriaAluno } from "../src/aluno/loja.js";
-import { executarPassoAluno, habilidadesAprendidas } from "../src/aluno/producao.js";
+import { executarPassoAluno, executarPassosAluno, habilidadesAprendidas } from "../src/aluno/producao.js";
 import { estadoInicial, ligar, type DepsAluno } from "../src/aluno/motor.js";
 
 const AGORA = "2026-12-01T21:00:00.000Z";
@@ -43,6 +43,23 @@ describe("loja e produção do aluno", () => {
     const retorno = await executarPassoAluno(depsSimples(), loja);
     expect(retorno).toEqual(parado);
     expect(await loja.obter()).toEqual(parado);
+  });
+
+  it("executarPassosAluno roda as fases seguidas até formar (fora de orçamento, sem limite de tempo)", async () => {
+    const loja = new LojaMemoriaAluno();
+    await loja.salvar(ligar(estadoInicial("aluno", AGORA), AGORA));
+    const { estado, passos } = await executarPassosAluno(depsSimples(), loja);
+    // estudar → modelar_base → avaliar_base (nota 10) → formado
+    expect(passos).toBe(3);
+    expect(estado?.status).toBe("formado");
+    expect((await loja.obter())?.status).toBe("formado");
+  });
+
+  it("executarPassosAluno não faz nada quando parado", async () => {
+    const loja = new LojaMemoriaAluno();
+    await loja.salvar(estadoInicial("aluno", AGORA));
+    const { passos } = await executarPassosAluno(depsSimples(), loja);
+    expect(passos).toBe(0);
   });
 
   it("sem estado salvo devolve null", async () => {

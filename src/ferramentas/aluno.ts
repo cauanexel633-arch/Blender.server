@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { comOrcamento } from "../agentes/orcamento.js";
 import { desligar, ligar, type EstadoAluno } from "../aluno/motor.js";
-import { criarDepsAluno, estadoAtual, executarPassoAluno } from "../aluno/producao.js";
+import { criarDepsAluno, estadoAtual, executarPassosAluno } from "../aluno/producao.js";
 import { obterLojaAluno } from "../aluno/loja.js";
 import { definir, texto, type Ferramenta } from "./tipos.js";
 
@@ -72,9 +72,9 @@ export function criarFerramentasAluno(ferramentas: () => Ferramenta[]): Ferramen
         "Roda uma fase do aluno de modelagem (estudar, modelar, avaliar ou criar habilidade). Não faz nada se o aluno estiver parado. Cada chamada é curta para caber no limite de tempo do servidor.",
       schema: {},
       executar: async () => {
-        const estado = await comOrcamento(50_000, () => executarPassoAluno(criarDepsAluno(ferramentas), loja()));
+        const { estado, passos } = await comOrcamento(50_000, () => executarPassosAluno(criarDepsAluno(ferramentas), loja()));
         if (!estado) return texto({ aviso: "Aluno ainda não foi iniciado. Use iniciar_aluno." });
-        return texto(resumo(estado));
+        return texto({ passos_nesta_chamada: passos, ...resumo(estado) });
       },
     }),
   ];

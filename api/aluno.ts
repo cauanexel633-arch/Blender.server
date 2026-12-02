@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { criarDepsAluno, executarPassoAluno } from "../src/aluno/producao.js";
+import { criarDepsAluno, executarPassosAluno } from "../src/aluno/producao.js";
 import { comOrcamento } from "../src/agentes/orcamento.js";
 import { ferramentasBase } from "../src/ferramentas/index.js";
 
@@ -28,12 +28,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return;
   }
   try {
-    const estado = await comOrcamento(50_000, () => executarPassoAluno(criarDepsAluno(() => ferramentasBase)));
+    const { estado, passos } = await comOrcamento(50_000, () => executarPassosAluno(criarDepsAluno(() => ferramentasBase)));
     if (!estado) {
       res.status(200).json({ aviso: "Aluno ainda não foi iniciado. Use iniciar_aluno." });
       return;
     }
     res.status(200).json({
+      passos_nesta_chamada: passos,
       ligado: estado.ligado,
       status: estado.status,
       exercicio: estado.exercicio?.titulo ?? null,

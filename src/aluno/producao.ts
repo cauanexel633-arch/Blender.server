@@ -1,4 +1,5 @@
 import { executarAgente } from "../agentes/agente.js";
+import { tempoRestanteMs } from "../agentes/orcamento.js";
 import { escolherProvedor, type Passo, type Provedor } from "../agentes/provedores.js";
 import { extrairJson } from "../equipe/fluxo.js";
 import { paraAgente } from "../ferramentas/imagem.js";
@@ -126,6 +127,28 @@ export async function habilidadesAprendidas(loja: LojaAluno = obterLojaAluno()):
 /** Estado atual, ou um estado novo parado se o aluno nunca foi iniciado. */
 export async function estadoAtual(loja: LojaAluno = obterLojaAluno()): Promise<EstadoAluno> {
   return (await loja.obter()) ?? estadoInicial(ID_ALUNO, new Date().toISOString());
+}
+
+/**
+ * Roda fases seguidas enquanto o aluno estiver ligado e sobrar tempo no orçamento da chamada.
+ * Assim um disparo avança bem mais do que uma fase, sem depender de muitos agendamentos.
+ */
+export async function executarPassosAluno(
+  deps: DepsAluno,
+  loja: LojaAluno = obterLojaAluno(),
+  margemMs = 25_000,
+): Promise<{ estado: EstadoAluno | null; passos: number }> {
+  const inicial = await loja.obter();
+  if (!inicial?.ligado) return { estado: inicial, passos: 0 };
+  let estado: EstadoAluno | null = await executarPassoAluno(deps, loja);
+  let passos = 1;
+  while (estado?.ligado) {
+    const restante = tempoRestanteMs();
+    if (restante !== null && restante < margemMs) break;
+    estado = await executarPassoAluno(deps, loja);
+    passos++;
+  }
+  return { estado, passos };
 }
 
 /** Guarda contra dois passos ao mesmo tempo nesta instância (o estado seria sobrescrito). */
