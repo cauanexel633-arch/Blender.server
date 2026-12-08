@@ -1,5 +1,6 @@
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
+import { comCache, TTL_BUSCA_MS } from "./cache.js";
 
 export interface ResultadoBusca {
   titulo: string;
@@ -111,19 +112,24 @@ export function htmlParaTexto(html: string): { titulo: string; texto: string } {
  * devolver nada, a Wikipédia em português como alternativa.
  */
 export async function pesquisarWeb(consulta: string, quantidade: number): Promise<ResultadoBusca[]> {
-  const erros: string[] = [];
-  try {
-    const resultados = await pesquisarDuckDuckGo(consulta, quantidade);
-    if (resultados.length > 0) return resultados;
-  } catch (erro) {
-    erros.push(`DuckDuckGo: ${(erro as Error).message}`);
-  }
-  try {
-    return await pesquisarWikipedia(consulta, quantidade);
-  } catch (erro) {
-    erros.push(`Wikipédia: ${(erro as Error).message}`);
-  }
-  throw new Error(`Busca web indisponível (${erros.join("; ")})`);
+  return comCache(`web:${quantidade}:${consulta.trim().toLowerCase()}`, TTL_BUSCA_MS, async () => {
+    const fontes: [string, () => Promise<ResultadoBusca[]>][] = [
+      ["DuckDuckGo", () => pesquisarDuckDuckGo(consulta, quantidade)],
+      ["Wikipédia pt", () => pesquisarWikipedia(consulta, quantidade, "pt")],
+      ["Wikipedia en", () => pesquisarWikipedia(consulta, quantidade, "en")],
+    ];
+    const erros: string[] = [];
+    for (const [nome, buscar] of fontes) {
+      try {
+        const resultados = await buscar();
+        if (resultados.length > 0) return resultados;
+        erros.push(`${nome}: sem resultados`);
+      } catch (erro) {
+        erros.push(`${nome}: ${(erro as Error).message}`);
+      }
+    }
+    throw new Error(`Busca web indisponível (${erros.join("; ")})`);
+  });
 }
 
 const CABECALHOS_BUSCA = {
@@ -136,7 +142,7 @@ function limparHtml(trecho: string): string {
   return decodificarEntidades(trecho.replace(/<[^>]+>/g, "")).replace(/\s+/g, " ").trim();
 }
 
-async function pesquisarDuckDuckGo(consulta: string, quantidade: number): Promise<ResultadoBusca[]> {
+export async function pesquisarDuckDuckGo(consulta: string, quantidade: number): Promise<ResultadoBusca[]> {
   const resposta = await fetch("https://html.duckduckgo.com/html/", {
     method: "POST",
     headers: { ...CABECALHOS_BUSCA, "content-type": "application/x-www-form-urlencoded" },
@@ -159,7 +165,7 @@ async function pesquisarDuckDuckGo(consulta: string, quantidade: number): Promis
   return resultados.slice(0, quantidade);
 }
 
-async function pesquisarWikipedia(consulta: string, quantidade: number): Promise<ResultadoBusca[]> {
+export async function pesquisarWikipedia(consulta: string, quantidade: number, idioma: "pt" | "en" = "pt"): Promise<ResultadoBusca[]> {
   const params = new URLSearchParams({
     action: "query",
     list: "search",
@@ -168,7 +174,7 @@ async function pesquisarWikipedia(consulta: string, quantidade: number): Promise
     format: "json",
     origin: "*",
   });
-  const resposta = await fetch(`https://pt.wikipedia.org/w/api.php?${params}`, {
+  const resposta = await fetch(`https://${idioma}.wikipedia.org/w/api.php?${params}`, {
     headers: CABECALHOS_BUSCA,
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
@@ -176,7 +182,7 @@ async function pesquisarWikipedia(consulta: string, quantidade: number): Promise
   const dados = (await resposta.json()) as { query?: { search?: { title: string; snippet: string }[] } };
   return (dados.query?.search ?? []).map((r) => ({
     titulo: r.title,
-    url: `https://pt.wikipedia.org/wiki/${encodeURIComponent(r.title.replace(/ /g, "_"))}`,
+    url: `https://${idioma}.wikipedia.org/wiki/${encodeURIComponent(r.title.replace(/ /g, "_"))}`,
     trecho: limparHtml(r.snippet),
   }));
 }

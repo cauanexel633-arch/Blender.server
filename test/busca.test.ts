@@ -1,5 +1,6 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { pesquisarWeb } from "../src/web/busca.js";
+import { limparCache } from "../src/web/cache.js";
 
 const HTML_DDG = `
 <div class="result"><h2><a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fexemplo.com%2Fcadeira&amp;rut=abc">Cadeira de <b>madeira</b></a></h2>
@@ -7,9 +8,31 @@ const HTML_DDG = `
 <div class="result"><h2><a class="result__a" href="https://outro.com/pagina">Outro site</a></h2>
 <a class="result__snippet" href="y">Trecho dois.</a></div>`;
 
+beforeEach(() => limparCache());
 afterEach(() => vi.unstubAllGlobals());
 
 describe("pesquisa web gratuita", () => {
+  it("cai para a Wikipédia em inglês quando DuckDuckGo e pt falham", async () => {
+    const wikiEn = { query: { search: [{ title: "Chair", snippet: "A <b>chair</b> is furniture." }] } };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string | URL) => {
+        if (String(url).includes("duckduckgo") || String(url).includes("pt.wikipedia")) return new Response("x", { status: 503 });
+        return new Response(JSON.stringify(wikiEn), { status: 200 });
+      }),
+    );
+    const r = await pesquisarWeb("chair", 2);
+    expect(r).toEqual([{ titulo: "Chair", url: "https://en.wikipedia.org/wiki/Chair", trecho: "A chair is furniture." }]);
+  });
+
+  it("guarda o resultado em cache e não repete a chamada na mesma busca", async () => {
+    const espiao = vi.fn(async () => new Response(HTML_DDG, { status: 200 }));
+    vi.stubGlobal("fetch", espiao);
+    await pesquisarWeb("cadeira", 5);
+    await pesquisarWeb("cadeira", 5);
+    expect(espiao).toHaveBeenCalledTimes(1);
+  });
+
   it("lê os resultados do DuckDuckGo, decodifica o redirecionamento e limpa o HTML", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(HTML_DDG, { status: 200 })));
     const r = await pesquisarWeb("cadeira", 5);
