@@ -4,6 +4,7 @@ import { escolherProvedor } from "../agentes/provedores.js";
 import { obterLojaEquipes } from "../equipe/loja.js";
 import { iniciarEquipe, passoEquipe, pesquisarParaSugestao, type DepsEquipe } from "../equipe/fluxo.js";
 import { diagnosticarAgentes } from "../equipe/diagnostico.js";
+import { compararModelosNvidia } from "../agentes/comparar.js";
 import { comOrcamento } from "../agentes/orcamento.js";
 import { habilidadesAprendidas } from "../aluno/producao.js";
 import { definir, texto, type Ferramenta } from "./tipos.js";
@@ -51,6 +52,26 @@ export function criarFerramentasEquipe(ferramentas: () => Ferramenta[]): Ferrame
       somenteLeitura: true,
       schema: {},
       executar: async () => texto(await diagnosticarAgentes(escolherProvedor)),
+    }),
+
+    definir({
+      nome: "comparar_modelos",
+      titulo: "Comparar modelos da NVIDIA",
+      descricao:
+        "Testa até 2 modelos da NVIDIA com três provas reais: resposta de texto no formato pedido, chamada de ferramenta e um ciclo em que a resposta depende do resultado da ferramenta. Mostra quais passaram, a latência e o erro exato (um ID inexistente aparece como HTTP 404). Use para escolher o modelo padrão dos agentes. Usa a NVIDIA_API_KEY do servidor.",
+      somenteLeitura: true,
+      schema: {
+        modelos: z
+          .array(z.string().min(3).max(120))
+          .min(1)
+          .max(2)
+          .describe("IDs de modelo da NVIDIA, no formato fornecedor/nome, ex.: mistralai/mistral-large-4-1t-a52b"),
+      },
+      executar: async ({ modelos }) => {
+        const chave = process.env.NVIDIA_API_KEY;
+        if (!chave) throw new Error("NVIDIA_API_KEY não configurada no servidor");
+        return texto(await comOrcamento(50_000, () => compararModelosNvidia(chave, modelos)));
+      },
     }),
   ];
 }
